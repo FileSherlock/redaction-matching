@@ -10,7 +10,7 @@ boxes exist (from `ocr_tool`, or the Add-Box tool).
 
 ## Where it is developed
 
-In a repository of its own, **`redaction-matching`** (`Desktop/redaction-matching`,
+In a repository of its own, **`redaction-matching`** (`../redaction-matching`,
 beside Recto — the arrangement tol0's engine has). Recto's
 `web/plugins/redaction_matching/`, `tests/plugins/redaction_matching/` and
 `guide/plugins/redaction-matching/` are verbatim copies of that repository's

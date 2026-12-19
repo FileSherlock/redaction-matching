@@ -275,8 +275,12 @@ A name fits when its measured width lies within the bar's **fit range**:
   tolerance* in Recto's Text panel (Redaction match), unless a refiner has marked the bar
   **pen-exact** — both edges derived from the reader's ¼-px OCR pens
   (`box.refineInfo.exact`, and the bar not moved since) — in which case it is
-  `±0.3 px`, two ⅛-px lattice snaps; a tighter field still wins. The bar's
-  chip shows which (`±0.3 px · pens` / `±3 px`).
+  `±0.3 px`, two ⅛-px lattice snaps; a tighter field still wins. Where the refiner
+  solved both anchors from the neighbours' whole words, it says what they leave
+  open (`box.refineInfo.slack`), and for names measured in the page's own face
+  that slack and 0.05 px for rounding is the tolerance (`penTolerance`): often
+  ±0.1 px, up to ±0.3 between two lone marks. The bar's chip shows which
+  (`±0.1 px · pens` / `±0.3 px · pens` / `±3 px`).
 - **Under** (narrower than the bar): the same, unless an edge is the
   **detector's** — no reader pen on that side (a line end, a bar bounded by a
   sibling bar, an edge the ink held against a word a tab stop away —

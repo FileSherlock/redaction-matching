@@ -459,9 +459,16 @@ the tester has not judged (yet) is grey — the type's own colour is a green
 too close to "vouched" — and without a tester the label keeps the type's
 colour. Every bar's fits are judged first; the near misses of a bar whose names
 were laid into its line, which can change nothing it shows, are judged after all
-of them, and the page stays usable meanwhile. Only the newest scoring of a bar
-writes its verdicts: one still
-running for the bar's old geometry, finishing later, is dropped. The label sits on the edge the
+of them, and the page stays usable meanwhile.
+
+**Moving or resizing a bar** changes which pixels and neighbouring letters
+the reader sees. The matcher records the page, position and size with each
+measurement and pixel check. It discards late results for the old rectangle
+and checks the new one, including after Undo or Redo. While an edge is being
+dragged, the preview can still compare plain advances with the changing width.
+It drops whole-line offsets and pixel verdicts and measures again on release.
+
+The label sits on the edge the
 refiner knows exactly (`box.labelAlign`, the same kind of seam): a name that
 ends at a comma or a word's pen but starts somewhere after a tab stop is drawn
 ending at the bar's right edge. The seam draws the name where the refiner put
@@ -629,6 +636,8 @@ leaves that panel in place, and with a tool in hand the press is the tool's.
   `utbState` is never labelled.
 - Listens to **`document:source`** (what laid the document's lines): the overview
   is drawn again.
+- Listens to **`utbUndo.onChange`** when available to catch drags that move
+  a bar or a whole line without calling `updateAllMatchesView`.
 - Reads **`box.refineInfo`** (`exact`, `left` / `right`, `blocked`) when a
   refiner wrote it; without one every bar is a raster bar with detector edges.
 - Calls **`window.ocrTestHypothesis`**, **`window.ocrMeasureWidths`** and

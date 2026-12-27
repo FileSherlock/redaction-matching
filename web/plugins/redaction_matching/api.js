@@ -1378,14 +1378,35 @@ let rmDocGen = 0;
 window.PDFHooks?.on('document:opening', () => {
   rmDocGen++;
   rmUi.measuring.clear();
+  for (const timer of _measureSoon.values()) clearTimeout(timer);
   _measureSoon.clear();
   clearTimeout(rmUi.timers.settings);
 });
 // a bar still in the model (not another document's, not deleted)
 const rmLive = box => typeof utbState === 'undefined' || utbState.getBox(box.id) === box;
 
-const _measureSeq = new WeakMap();    // bar → its latest measurement; an older one finishing later is dropped
+const _measurement = new WeakMap();  // bar → its latest request, including while it is in flight
+const _scoring = new WeakMap();
 const _measuredKey = new WeakMap();   // bar → the names its widths were measured for
+const rmGeometry = b => `${b.page}|${b.x}|${b.y}|${b.w}|${b.h}`;
+function rmMoved(box) {
+  const here = rmGeometry(box), measured = _measurement.get(box), scored = _scoring.get(box);
+  return (measured && measured.geometry !== here) || (scored && scored.geometry !== here);
+}
+
+// Undo restores fields onto the same object. The pixels and the line that
+// supplied its widths belong to the old rectangle, even with the same names.
+function rmForgetGeometry(box) {
+  _measurement.delete(box);
+  _scoring.delete(box);
+  rmUi.measuring.delete(box.id);
+  box.verdicts = null;
+  // Keep plain advances for the live resize preview. A whole-line offset
+  // against the old width cannot even be used for that.
+  if (rmResizing === box.id && !box.widthRule) return;
+  _measuredKey.delete(box);
+  Object.assign(box, widthFields({ widths: {} }));
+}
 
 /** Measure a bar's names (and its half of every pair it may form), judge
  *  them against the page, and label the bar. */
@@ -1393,10 +1414,13 @@ async function calculateWidthsForRedaction(boxId, { label = true } = {}) {
   await document.fonts.ready;
   const box = typeof utbState !== 'undefined' ? utbState.getBox(boxId) : null;
   if (!box || box.type !== 'redaction') return;
-  const seq = (_measureSeq.get(box) || 0) + 1;
-  _measureSeq.set(box, seq);
+  clearTimeout(_measureSoon.get(boxId));
+  _measureSoon.delete(boxId);
+  if (rmMoved(box)) rmForgetGeometry(box);
+  const request = { geometry: rmGeometry(box) };
+  _measurement.set(box, request);
   const gen = rmDocGen;
-  const stale = () => _measureSeq.get(box) !== seq || gen !== rmDocGen || !rmLive(box);
+  const stale = () => _measurement.get(box) !== request || gen !== rmDocGen || !rmLive(box) || request.geometry !== rmGeometry(box);
   rmUi.measuring.add(box.id);
   try {
     try { await settleSpaceWidth(box, stale); }
@@ -1424,7 +1448,7 @@ async function calculateWidthsForRedaction(boxId, { label = true } = {}) {
       if (twin && twin.widths && Object.keys(twin.widths).length) labelBar(twin);
     }
   } finally {
-    if (!stale()) rmUi.measuring.delete(box.id);
+    if (_measurement.get(box) === request && gen === rmDocGen) rmUi.measuring.delete(box.id);
   }
   if (label && unjudged(box)) rmScoreSoon(box.id);     // (a pass over every bar sees to it at its end)
   const sel = utbState.selectedId;
@@ -1440,13 +1464,15 @@ function rmOverviewSoon() {
   _overviewSoon = setTimeout(() => { _overviewSoon = 0; if (!getSelectedRedaction()) rmRenderBar(); }, 200);
 }
 
-// Names made since a bar's widths were measured (an undo that restored other
-// settings) are measured once the current call is done.
-const _measureSoon = new Set();
+// Coalesce restores and panel refreshes. The resize handler itself requests
+// a full measurement on release, after the last live preview.
+const _measureSoon = new Map();
 function rmMeasureSoon(id) {
-  if (_measureSoon.has(id)) return;
-  _measureSoon.add(id);
-  setTimeout(() => { _measureSoon.delete(id); calculateWidthsForRedaction(id); }, 0);
+  if (rmResizing === id || _measureSoon.has(id)) return;
+  _measureSoon.set(id, setTimeout(() => {
+    _measureSoon.delete(id);
+    if (rmResizing !== id) calculateWidthsForRedaction(id);
+  }, 0));
 }
 
 // ── Matches: which names fit a bar ──────────────────────────
@@ -1848,14 +1874,14 @@ function getBoxMatches(box) {
 // Later: where each name was laid into the bar's line, a near miss can change
 // nothing the bar shows (getBoxMatchInfo). There are several times as many of
 // them as of fits, so every bar gets its answer first; `keep` then judges them.
-const _scoreSeq = new WeakMap();
 const laidIn = box => !!box.widthRule && penExact(box);
 const RM_BREATHE_MS = 12;                               // the page stays usable: no longer than this at a stretch
 async function scoreMatches(box, { keep = false } = {}) {
-  const seq = (_scoreSeq.get(box) || 0) + 1;
-  _scoreSeq.set(box, seq);
+  const request = { geometry: rmGeometry(box) };
+  keep = keep && _scoring.get(box)?.geometry === request.geometry;
+  _scoring.set(box, request);
   const gen = rmDocGen;
-  const current = () => _scoreSeq.get(box) === seq && gen === rmDocGen;
+  const current = () => _scoring.get(box) === request && gen === rmDocGen && request.geometry === rmGeometry(box);
   if (!keep) box.verdicts = null;
   if (typeof ocrTestHypothesis !== 'function') return;
   const { entries, near } = getBoxMatchInfo(box);
@@ -1988,13 +2014,14 @@ function labelBar(box) {
   if (typeof renderBox === 'function') renderBox(box);
 }
 
-/** Relabel every bar — or one, and the bar it forms a name with — and redraw
- *  the selected bar's fits. Recto calls this after a bar moves, resizes, or
- *  comes back from undo. */
 // Names a bar shows that the page has not judged — a wider tolerance let them
 // in, and only a relabel followed — are judged, and the bar labelled again.
+function rmCanScore(box) {
+  return typeof ocrTestHypothesis === 'function' && rmResizing !== box.id && !rmUi.measuring.has(box.id)
+    && !rmMoved(box) && _measuredKey.get(box) === barNames(box).key;
+}
 function unjudged(box) {
-  if (typeof ocrTestHypothesis !== 'function' || rmUi.measuring.has(box.id) || _measuredKey.get(box) !== barNames(box).key) return false;
+  if (!rmCanScore(box)) return false;
   const { entries, near } = getBoxMatchInfo(box), v = box.verdicts || {};
   return [...entries, ...near].some(e => !(e.name in v));
 }
@@ -2005,9 +2032,9 @@ function rmScoreSoon(id) {
   setTimeout(async () => {
     _scoreSoon.delete(id);
     const box = typeof utbState !== 'undefined' ? utbState.getBox(id) : null;
-    if (!box || rmUi.measuring.has(id)) return;
+    if (!box || !rmCanScore(box)) return;
     await scoreMatches(box, { keep: true });
-    if (!rmLive(box)) return;
+    if (!rmLive(box) || rmMoved(box)) return;
     labelBar(box);
     const other = linkFor(box)?.other;
     if (other) labelBar(other);
@@ -2015,9 +2042,16 @@ function rmScoreSoon(id) {
   }, 0);
 }
 
+/** Relabel every bar — or one, and the bar it forms a name with — and redraw
+ *  the selected bar's fits. Recto calls this during resize and on restore. */
 function updateAllMatchesView(onlyId = null) {
   for (const box of getRedactionBoxes()) {
     if (onlyId !== null && onlyId !== box.id) continue;
+    if (rmMoved(box)) {
+      rmForgetGeometry(box);
+      rmMeasureSoon(box.id);
+      if (rmResizing !== box.id && utbState.selectedId === box.id && els.nameInput?.value) rmRenderTry();
+    }
     labelBar(box);
     if (unjudged(box)) rmScoreSoon(box.id);
     if (onlyId !== null) {
@@ -2027,6 +2061,12 @@ function updateAllMatchesView(onlyId = null) {
     if (_measuredKey.has(box) && _measuredKey.get(box) !== barNames(box).key) rmMeasureSoon(box.id);
   }
   rmRenderBar();
+}
+
+// A drag (including the ruler or a whole line moving vertically) commits an
+// undo step without calling updateAllMatchesView. Check just the changed bars.
+function rmRefreshMovedBars() {
+  for (const box of getRedactionBoxes()) if (rmMoved(box)) updateAllMatchesView(box.id);
 }
 
 // ── Selection and new bars ──────────────────────────────────
@@ -3209,14 +3249,15 @@ window.PDFHooks?.on('sidepanel:shown', ({ id } = {}) => {
 // moves the page, and the bar would be dragged along under the pointer. A bar
 // chosen in another panel's list leaves that panel where it is, and with a tool
 // in hand a press on the page is the tool's.
-let rmPressedBar = null;
+let rmPressedBar = null, rmResizing = null;
 document.addEventListener('mousedown', e => {
-  const id = e.button === 0 && !state.activeTool ? e.target.closest?.('svg.text-layer .utb-group')?.dataset.id : null;
-  rmPressedBar = id && utbState.getBox(id)?.type === 'redaction' ? id : null;
+  const id = e.target.closest?.('svg.text-layer .utb-group')?.dataset.id;
+  rmResizing = e.target.classList?.contains('utb-edge') ? id : null;
+  rmPressedBar = e.button === 0 && !state.activeTool && id && utbState.getBox(id)?.type === 'redaction' ? id : null;
 }, true);
 document.addEventListener('mouseup', () => {
   const id = rmPressedBar;
-  rmPressedBar = null;
+  rmPressedBar = rmResizing = null;
   if (!id || !els.namesPanel?.classList.contains('hidden')) return;
   setTimeout(() => {                                       // after the release's own handlers
     if (utbState.selectedId !== id) return;
@@ -3517,6 +3558,7 @@ function rmWirePanel() {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
+  window.utbUndo?.onChange?.(rmRefreshMovedBars);
   rmWirePanel();
   rmRenderPanel();
   loadNameLists();

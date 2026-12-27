@@ -177,16 +177,25 @@ with the formats of that place instead of the defaults (`barField`, `NAME_FIELDS
 | elsewhere in a header line | `{First} {Last}`, `{Last}, {First}[ {M}.]` | `{Email}` |
 | after Mr., Mrs., Ms., Miss, Dr., Prof. | `{Last}`, `{First} {Last}` | |
 | after Dear, Hi, Hello, Hey | `{First}`, `{First} {Last}` | `{Title} {Last}` |
-| in a line whose other words are all capitals (`TARGET 5 – ■`), not after a label's colon | `{FIRST} {LAST}`, `{First} {Last}` | `{FIRST} {M}. {LAST}`, `{LAST}` |
+| in an all-capitals heading (`PART I – ■`, `ITEM 3 – ■`) | `{FIRST} {LAST}`, `{First} {Last}` | `{FIRST} {M}. {LAST}`, `{LAST}` |
 | in running text, where the document writes people by their last name alone (`surnameHabit`) | `{Last}`, `{First} {Last}` | |
-| in running text, measured on both sides and narrower than a first and a last name (3.5 em, in capitals 4.5: at most 1 % of the address book's full names are) | `{Last}`, `{First}`, `{First} {Last}` | |
-| in running text, where three such narrow bars or more are half at least of the measured ones | `{Last}`, `{First} {Last}` | `{First}` |
+| in running text, where at least three bars are narrow and they account for at least half the measured bars in running text | `{Last}`, `{First} {Last}` | `{First}` |
+| in other running text, where the bar itself is narrow | `{Last}`, `{First}`, `{First} {Last}` | |
 | elsewhere in running text | the defaults | |
 
-Whatever the place, a document that writes last names in capitals after a first
-name that is not (`Jeffrey EPSTEIN`, three times at least and twice as often as the
-usual way) has its formats written so too: `{First} {LAST}`. Capitals are a third
-wider, so without it no name of such a document fits its own bar.
+A heading needs five visible capitals across the line, or four with a digit.
+A lowercase letter anywhere on the line or a colon just before the bar rules
+it out. A lone `FBI` is too short.
+
+For the narrow-bar count, the matcher uses bars with two exact anchors, excluding
+linked pairs and bars whose line already specifies a format. A bar is narrow
+below 3.5 em (4.5 em in capitals). If the document shows a pattern of surnames,
+that pattern takes precedence even on the narrow bars themselves.
+
+The matcher also looks for surnames in all capitals after a mixed-case first
+name, with or without a middle initial (`Ada QUINN`, `Ada E. QUINN`). When
+it sees this at least three times and at least twice as often as the usual
+spelling, it uses `{LAST}` for `{Last}` in the inferred formats.
 
 Which formats a place gets was counted on the open text of 15,000 documents: 89 %
 of what stands between `<` and `>` is an address, 93 % of what follows a title is

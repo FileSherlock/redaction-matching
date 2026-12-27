@@ -592,6 +592,7 @@ const NAME_FIELDS = {
   surname: { label: 'a last name', why: 'this document writes people by their last name alone', on: ['{Last}', '{First} {Last}'], off: [] },
   heading: { label: 'a name, perhaps in capitals', why: 'the rest of its line is written in capitals', on: ['{FIRST} {LAST}', '{First} {Last}'], off: ['{FIRST} {M}. {LAST}', '{LAST}'] },
   narrow: { label: 'a single name', why: 'it is too narrow for a first and a last name', on: ['{Last}', '{First}', '{First} {Last}'], off: [] },
+  narrowBars: { label: 'a name, perhaps a last name alone', why: 'most bars of this document are too narrow for a first and a last name', on: ['{Last}', '{First} {Last}'], off: ['{First}'] },
   greeted: { label: 'a first name', why: 'it stands in a greeting', on: ['{First}', '{First} {Last}'], off: ['{Title} {Last}'] },
 };
 const FIELD_LABEL = /^\W{0,3}(from|to|cc|bcc|sent by|reply-to)\s*:/i;
@@ -699,7 +700,15 @@ function twinBar(box) {
  *  at most 1 % are narrower than 3.5 em (in capitals at most 0.8 % than 4.5 em);
  *  its last names are 3 em in the median. */
 const NARROW_EM = 3.5, NARROW_CAPS_EM = 4.5;
-const narrowBar = box => exactAnchors(box) && box.w < (box.uppercase ? NARROW_CAPS_EM : NARROW_EM) * emPx(box) && !linkFor(box);
+const isNarrow = box => box.w < (box.uppercase ? NARROW_CAPS_EM : NARROW_EM) * emPx(box);
+const narrowBar = box => exactAnchors(box) && isNarrow(box) && !linkFor(box);
+/** The same said by the bars: as many of them as it takes for a habit are that
+ *  narrow, and half at least of all that are measured. Then a wider one may hide
+ *  a long last name (EFTA00037366: five of seven). */
+function narrowHabit() {
+  const exact = getRedactionBoxes().filter(exactAnchors), n = exact.filter(isNarrow).length;
+  return n >= SURNAME_SEEN && n * 2 >= exact.length;
+}
 
 /** Give a bar the formats of its place, unless somebody set some. Asked before
  *  every measurement: a line may be read long after its bar was found. */
@@ -707,7 +716,7 @@ function settleField(box) {
   const s = ensureBoxNameSettings(box);
   if (s.own || typeof utbState === 'undefined') return false;
   const { alone, capitals } = surnameHabit();
-  let field = barField(barLine(box)) ?? (alone ? 'surname' : narrowBar(box) ? 'narrow' : null);
+  let field = barField(barLine(box)) ?? (narrowBar(box) ? 'narrow' : alone ? 'surname' : narrowHabit() ? 'narrowBars' : null);
   if (field === 'quoted') field = sameAsAddress(box) ? 'twin' : headerNamesByAddress(box) ? 'either' : field;
   if (field === s.field && capitals === !!s.capitals) return false;
   const from = NAME_FIELDS[field], template = nameFormatCopy(completeNameSettings(state.nameSettings));

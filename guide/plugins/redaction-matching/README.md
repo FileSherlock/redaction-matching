@@ -180,6 +180,7 @@ with the formats of that place instead of the defaults (`barField`, `NAME_FIELDS
 | in a line whose other words are all capitals (`TARGET 5 – ■`), not after a label's colon | `{FIRST} {LAST}`, `{First} {Last}` | `{FIRST} {M}. {LAST}`, `{LAST}` |
 | in running text, where the document writes people by their last name alone (`surnameHabit`) | `{Last}`, `{First} {Last}` | |
 | in running text, measured on both sides and narrower than a first and a last name (3.5 em, in capitals 4.5: at most 1 % of the address book's full names are) | `{Last}`, `{First}`, `{First} {Last}` | |
+| in running text, where three such narrow bars or more are half at least of the measured ones | `{Last}`, `{First} {Last}` | `{First}` |
 | elsewhere in running text | the defaults | |
 
 Whatever the place, a document that writes last names in capitals after a first

@@ -315,6 +315,17 @@ test('a bar too narrow for a first and a last name takes a single one', () => {
   assert.equal(field({ w: 60 }), null, '3.75 em: a short full name fits');
   assert.equal(field({ w: 60, uppercase: true }), 'narrow', 'capitals are wider');
   assert.equal(field({}, { exact: false }), null, 'the black alone is no width');
+  // three such bars, half of the measured ones: a wider bar may hide a long last name
+  const among = (narrow, wide) => {
+    const [line, b] = lineWithBars('met with ■ and others');
+    Object.assign(b, { sizePt: 12, w: 77 }); b.refineInfo = exactInfo(b);
+    const more = [...Array(narrow).fill(45), ...Array(wide).fill(90)].map((w, k) => { const o = bar({ id: `o${k}`, x: 300, y: 900 + 40 * k, w, sizePt: 12 }); o.refineInfo = exactInfo(o); return o; });
+    utbState.boxes = [line, b, ...more]; settleField(b);
+    return b.nameSettings.field ?? null;
+  };
+  assert.equal(among(3, 2), 'narrowBars');
+  assert.equal(among(2, 0), null, 'twice is not yet a habit');
+  assert.equal(among(3, 3), null, 'fewer than half');
 });
 
 test('a bar the PDF itself measures: its edges, its letters, its tolerance; a stranger is not written into it', async () => {

@@ -114,6 +114,56 @@ test('a pair is pinned and unpinned on both bars as one step, stepping through t
   assert.deepEqual(labels(), ['', '']);
 });
 
+const between = { ...half(), left: { kind: 'word', space: 4 }, right: { kind: 'word', space: 4 }, blocked: {} };      // two words beside it
+
+test('undoing a step from before the reader laid the line keeps how the names are measured now', { skip }, async () => {
+  const steps = {
+    'a pin': (page, box) => page.setBoxMatch(box.id, 'Ada Quinn'),      // the name the bar shows already: nothing but the pin is new
+    'a colour of the Text panel\'s': (page, box) => { const step = page.utbUndo.capture([box]); box.color = '#ff0000'; page.utbUndo.commit(step, 'colour'); },
+  };
+  for (const [what, act] of Object.entries(steps)) {
+    const { page, bars: [box], settle, back, again } = await open({ 'Ada Quinn': 100, 'Bo Marsh': 101 }, [{ x: 50, w: 100, refineInfo: { ...between, exact: true } }]);
+    const fields = Object.keys(page.widthFields({}));       // everything a measurement writes: undo.js has to know each
+    assert.ok(fields.length >= 11 && fields.includes('widthHow'));
+    const measured = () => structuredClone({ ...Object.fromEntries(fields.map(f => [f, box[f]])), range: page.fitRange(box), fits: page.getBoxMatches(box) });
+    assert.equal(box.labelText, 'Ada Quinn');
+    act(page, box);
+    await settle();
+    // the page's writer is known now, and every name is laid into the bar's line
+    page.ocrMeasureWidths = async (b, strings) => ({ face: 'times16', rule: 'Word', lineLimit: 0.135, loose: true, pitch: 8, widths: strings.map(s => (s === 'Bo Marsh' ? b.w + 0.2 : s === 'Cy Dee' ? null : b.w + 0.1)) });
+    await page.calculateWidthsForRedaction(box.id);
+    const laid = measured();
+    assert.deepEqual([laid.widthRule, laid.widthHow.lineLimit, laid.unshaped, laid.fits], ['Word', 0.135, 1, ['Ada Quinn']]);
+    for (const step of [back, again, back]) {
+      await step();
+      assert.deepEqual(measured(), laid, what);
+    }
+    assert.deepEqual([box.matchPick ?? null, box.color], [null, null]);
+  }
+});
+
+test('a bar pinned and filtered before it was refined keeps its new edges and face when those are undone', { skip }, async () => {
+  const { page, bars: [box], settle, type, back, again } = await open({ 'Ada Quinn': 100 }, [{ x: 50, w: 100, refineInfo: between }]);
+  await page.selectRedaction(box.id);
+  type('ns-starts-with', 'a');
+  page.setBoxMatch(box.id, 'Ada Quinn');
+  await settle();
+  // let go, the bar is refined: its edges move by a twentieth of a pixel, the line's own face and a letter beside the black are found
+  Object.assign(box, { x: 50.05, w: 99.97, bold: true, fontFamily: 'Georgia' });
+  Object.assign(box.nameSettings, { endsWith: 'n', endsWithAuto: true });
+  box.refineInfo = { ...between, exact: true, x: box.x, w: box.w };
+  await page.calculateWidthsForRedaction(box.id);
+  const now = () => [box.x, box.w, box.bold, box.fontFamily, page.rmGrade(box)], refined = now();
+  assert.equal(page.rmGrade(box), 'exact');
+  assert.equal(await back(), 'pinned name');
+  assert.deepEqual([now(), box.matchPick, box.nameSettings.endsWith], [refined, null, 'n'], 'a pin is undone and nothing else');
+  for (const step of [back, again, again]) {
+    await step();
+    assert.deepEqual(now(), refined);
+  }
+  assert.deepEqual([box.matchPick, box.nameSettings.startsWith], ['Ada Quinn', 'a']);
+});
+
 test('Apply to all bars gives every bar its own formats back', { skip }, async () => {
   const { page, bars, change, back, again } = await open({ 'Ada Quinn': 100 }, [{ x: 50, w: 100 }, { x: 300, w: 100 }]);
   await page.selectRedaction(bars[0].id);

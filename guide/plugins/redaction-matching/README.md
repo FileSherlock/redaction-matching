@@ -247,8 +247,9 @@ optional (its **?** makes it required again):
   `{First}[ {M.}] {Last}` — so the format still writes everyone else.
 - Under it: up to three **examples** (the first person each variant can
   write, the richest first) and **how many names** the format makes for the
-  bar, through its filter; past 20,000 the count warns that measuring will
-  take a while. The Format section's head line gives the bar's total.
+  bar, through its filter and in its letter case; past 20,000 the count warns
+  that measuring will take a while. The Format section's head line gives the
+  bar's total.
 
 *Type a pattern* is the same format as text. Typing redraws the pills at each
 keystroke that leaves the pattern readable (an error says what is wrong and
@@ -285,12 +286,15 @@ typing leaves the edit with the bar it belongs to.
 
 What somebody does to a bar here — its formats and spellings, its filter, a
 pinned name — is a step on `text_tool`'s undo stack (`rmStep`), as a change in
-the Text panel is. The stack puts back every field a bar had, so a format set
-after a drag would otherwise go with the drag's Undo, and Redo would not return
-it. Typing in one field is one step, and so is stepping through the names with
-`[` and `]`. *Apply to all bars* is one step too: Undo gives every bar its own
-formats back and leaves the defaults for new bars. The defaults, the lists and
-the hidden names belong to no bar and are not on the stack.
+the Text panel is. The Undo of a drag puts back every field a bar had, so a
+format set after it would otherwise go with it, and Redo would not return it.
+The panel's own steps hold the settings or the pin alone: a bar can be pinned
+before its page is read, and keeps the edges, the face and the letters found
+since when the pin is undone. Typing in one field is one step, and so is
+stepping through the names with `[` and `]`. *Apply to all bars* is one step
+too: Undo gives every bar its own formats back and leaves the defaults for new
+bars. The defaults, the lists and the hidden names belong to no bar and are not
+on the stack.
 
 ## Widths
 

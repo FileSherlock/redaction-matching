@@ -803,21 +803,24 @@ function ownFormats(s = getActiveNameSettings()) {
 }
 
 /** A change somebody makes to bars in the panel — their formats, their filter, a pin — as
- *  one step on the host's undo stack (text_tool's utbUndo), like the Text panel's. The
- *  stack puts back every field a bar had, so without a step of its own a format set
- *  after a drag went with the drag's Undo, and no Redo returned it. Steps with the same
- *  `key` collapse while they follow each other: a pattern as it is typed is one. */
-function rmStep(label, boxes, change, key = null) {
+ *  one step on the host's undo stack (text_tool's utbUndo), like the Text panel's. A
+ *  drag's step puts back every field a bar had, so without steps of their own a format
+ *  set after a drag went with the drag's Undo, and no Redo returned it. The panel's are
+ *  about the one `field` they change — nameSettings or matchPick; the label follows: a
+ *  bar pinned while its page was still being read keeps the edges, the face and the
+ *  letters found since when the pin is undone. Steps with the same `key` collapse while
+ *  they follow each other: a pattern as it is typed is one. */
+function rmStep(label, boxes, field, change, key = null) {
   const held = boxes.filter(Boolean);
-  for (const b of held) b.matchPick ??= null;      // (a field the bar did not have is not taken away again)
-  const step = window.utbUndo?.capture?.(held);
+  for (const b of held) b[field] ??= null;         // (unpinned again is as it was: no step)
+  const step = window.utbUndo?.capture?.(held, [field]);
   change();
   if (step) window.utbUndo.commit(step, label, key);
 }
 /** … to the settings the panel edits. The defaults for new bars are no bar's: no step. */
 function rmSettingsStep(label, change, typing = null) {
   const box = getSelectedRedaction(), s = getActiveNameSettings();
-  rmStep(label, [box], () => change(s), typing && box ? `${typing}:${box.id}` : null);
+  rmStep(label, [box], 'nameSettings', () => change(s), typing && box ? `${typing}:${box.id}` : null);
 }
 
 /** The settings the panel edits: the selected bar's, else the template. */
@@ -1238,7 +1241,7 @@ function nameSettingsChangedSoon() {
 function applyNameFormatToAll() {
   const src = getActiveNameSettings(), bars = getRedactionBoxes();
   bars.forEach(ensureBoxNameSettings);
-  rmStep('formats of all bars', bars, () => {
+  rmStep('formats of all bars', bars, 'nameSettings', () => {
     ownFormats(src);
     Object.assign(completeNameSettings(state.nameSettings), nameFormatCopy(src));
     for (const box of bars) Object.assign(box.nameSettings, nameFormatCopy(src));
@@ -2089,7 +2092,7 @@ function setBoxMatch(boxId, key) {
   if (!box || box.type !== 'redaction') return;
   const linked = linkFor(box)?.other;
   // (stepping through the names with [ and ] is one step to undo)
-  rmStep('pinned name', [box, linked], () => {
+  rmStep('pinned name', [box, linked], 'matchPick', () => {
     const was = box.matchPick;
     box.matchPick = key || null;
     const entry = key ? getBoxMatchInfo(box).entries.find(e => e.key === key) : null;
@@ -3076,11 +3079,12 @@ function rmPaletteHtml() {
   return `<div class="rm-palette" role="group" aria-label="Add to the format">${RM_PALETTE.map(([what, label, kind]) => `<button type="button" class="rm-pal is-${kind}" data-act="pal-add" data-add="${what}" data-paldrag title="Add ${escAttr(what === 'text' ? 'text' : label)} — click, or drag it into place">${rmIcon('add')}${escAttr(label)}</button>`).join('')}</div>`;
 }
 
-// The names a format makes for the active settings (its filter too), and
+// The names a format makes for the active settings (its filter too), counted as
+// the bar writes them (in its letter case, two spellings may be one name), and
 // some of them.
 function rmFormatEg(f, parsed, s) {
   if (parsed.error) return `<span class="is-warn">${escAttr(parsed.error)}</span>`;
-  const n = makeNames({ ...s, formats: [{ ...f, on: true }] }).size;
+  const n = makeNames({ ...s, formats: [{ ...f, on: true }] }, getSelectedRedaction()).size;
   const eg = rmSampleNames(parsed, 3);
   const count = n
     ? `<span${n > RM_MANY_NAMES ? ' class="is-warn" title="Every name is measured against the bar: this many takes a while"' : ''}>${rmNumber(n)} ${n === 1 ? 'name' : 'names'}</span>`

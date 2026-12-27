@@ -79,9 +79,11 @@ fields to both at load; it reads `state.currentPage`, `els.viewerContainer`), `G
 - `shaping.js`: `Shaping.widths({ strings, family, bold, italic, size, scale, kerning,
   ligatures, space_width })` → `{ results: [{ width }] }` — HarfBuzz, image px. Never measure
   with the browser (`getBBox`).
-- `undo.js`: `utbUndo.capture(boxes)` → token, `utbUndo.commit(token, label, key)`,
-  `utbUndo.onChange(fn)`. A restore puts back **every** field a box had, so whatever the
-  panel changes on a bar goes through `rmStep` / `rmSettingsStep`.
+- `undo.js`: `utbUndo.capture(boxes, only)` → token, `utbUndo.commit(token, label, key)`,
+  `utbUndo.onChange(fn)`. A step without `only` puts back **every** field a box had, so
+  whatever the panel changes on a bar goes through `rmStep` / `rmSettingsStep`, whose
+  steps are about `matchPick` or `nameSettings` alone. What `widthFields` writes is in
+  `undo.js`'s `DERIVED`: a field added there goes into that list too.
 - Controls it reads by id, all in text_tool's Text panel: `#tolerance`, `#tt-name-case`
   (its Redaction match section — the letter case applies on top of a bar's format),
   `#kerning` (Pair kerning, a checkbox: the selection's kerning as drawn),

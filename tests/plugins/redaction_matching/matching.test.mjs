@@ -2307,6 +2307,28 @@ test('a bar pressed half out of view is scrolled to on the release, never under 
   }
 });
 
+test('an open format counts its names as the bar writes them, like the line above it', () => {
+  useNames([person('Ada', 'Quinn'), person('Bo', 'Park')], ['ADA QUINN']);
+  const box = bar();
+  utbState.boxes = [box];
+  const counts = () => {
+    const s = getActiveNameSettings(), f = s.formats[0];
+    return [rmScopeText(), rmFormatEg(f, parseNamePattern(f.pattern), s)].map(t => /([\d,]+) names?\b/.exec(t)?.[1]);
+  };
+  try {
+    assert.deepEqual(counts(), ['3', '3'], 'the defaults for new bars');
+    utbState.selectedId = box.id;
+    assert.deepEqual(counts(), ['3', '3'], 'two spellings, as typed');
+    box.uppercase = true;
+    assert.deepEqual(counts(), ['2', '2'], 'one name in capitals');
+    box.uppercase = 'last';
+    assert.deepEqual(counts(), ['2', '2'], 'the host\'s letter case, whichever it is');
+  } finally {
+    utbState.selectedId = null;
+    utbState.boxes = [];
+  }
+});
+
 // (last: a test below it would never run)
 for (const t of tests) {
   try {

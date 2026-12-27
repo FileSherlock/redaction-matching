@@ -298,7 +298,9 @@ far the page's own words stray from their font. The bar's **Bold** and *Italic* 
 choose the style. A name with a letter that font lacks is not compared, and counted.
 
 On a digital page the user's own names come first among those that fit, and are written on
-the bar; a digital bar shows no pixel of its text that could vouch for a name of a shipped list.
+the bar. A two-bar reading gets that priority on both bars when **Your names**
+supplied the whole pair, even if another list supplied it too. Typing only
+one half gives priority to that single reading alone.
 
 **What could not be measured is never a width.** The shaper is asked to
 report (`report: true`): the face it measured with, and the characters each

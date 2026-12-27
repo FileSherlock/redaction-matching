@@ -648,6 +648,38 @@ test('settings shape the halves: spellings, letter filters, a title, typed names
   assert.ok(pairKeys(B).includes('pair:Lex|Wexner'), 'a typed name splits at its last space');
 });
 
+test('a typed pair ranks first and labels both digital bars, even when People also lists it', () => {
+  for (const source of ['pdf', 'embedded']) {
+    const { A, B } = pairFixture();
+    const people = [person('Ann', 'Lee')];
+    if (source === 'embedded') people.push(person('Jane', 'Doe'));
+    useNames(people, ['Jane Doe']);
+    utbState.boxes = [A, B];
+    A.widths = { Ann: A.w, Jane: A.w + .1 };
+    B.widths = { Lee: B.w, Doe: B.w + .1 };
+    for (const b of [A, B]) Object.assign(b.refineInfo, { source, exact: true });
+    for (const b of [A, B]) {
+      assert.deepEqual(pairKeys(b), ['pair:Jane|Doe', 'pair:Ann|Lee']);
+      labelBar(b);
+    }
+    assert.deepEqual([A.labelText, B.labelText], ['Jane', 'Doe']);
+  }
+});
+
+test('typing one half does not make a shipped pair the user’s own', () => {
+  const { A, B } = pairFixture();
+  useNames([person('Jane', 'Doe')], ['Jane']);
+  utbState.boxes = [A, B];
+  A.widths = { Jane: A.w };
+  B.widths = { Doe: B.w };
+  for (const b of [A, B]) Object.assign(b.refineInfo, { source: 'pdf', exact: true });
+  const { entries } = getBoxMatchInfo(A);
+  assert.deepEqual(entries.map(e => e.key), ['Jane', 'pair:Jane|Doe']);
+  assert.equal(isOwnName(A, entries[1]), false);
+  labelBar(B);
+  assert.equal(B.labelText, '');
+});
+
 test('the halves follow the format: order and case; a comma between the names makes none', () => {
   const { A, B } = pairFixture('row');
   for (const box of [A, B]) box.nameSettings.formats = [{ id: 'f1', pattern: '{LAST} {First}', on: true }];

@@ -959,13 +959,18 @@ function hideNameEntries(origins) {
   namesChanged();
 }
 
+// A pair's name on this bar is only half of the reading. Its origins refer
+// to the whole name, including when several lists supplied the same pair.
+const readingOrigins = (box, e) => e.kind === 'pair'
+  ? e.origins || [e.origin] : barNames(box).names.get(e.name) || [];
+
 /** Hide the entries behind one of a bar's readings (a name, or a pair). */
 function hideMatch(boxId, key) {
   const box = typeof utbState !== 'undefined' ? utbState.getBox(boxId) : null;
   if (!box) return;
   const info = getBoxMatchInfo(box);
   const e = [...info.entries, ...info.near].find(x => x.key === key);
-  hideNameEntries(e?.kind === 'pair' ? (e.origins || [e.origin]) : barNames(box).names.get(key));
+  hideNameEntries(readingOrigins(box, e || asEntry(key)));
 }
 
 async function fetchNameList(file) {
@@ -1978,7 +1983,7 @@ const UNJUDGED_COLOR = '#dadce0';
  *  no reason to write it into somebody's letter. A name of the user's own is
  *  written. */
 const unreadPage = box => box.refineInfo?.source === 'pdf' || box.refineInfo?.source === 'embedded';
-const isOwnName = (box, e) => !!barNames(box).names.get(e.name)?.some(o => o.list === YOUR_NAMES);
+const isOwnName = (box, e) => readingOrigins(box, e).some(o => o?.list === YOUR_NAMES);
 // Even a unique width can belong to somebody else if the true spelling
 // is absent from the list. Require pixel support on a Word grid and when
 // a printer moved the letters but the line could not be laid again.
@@ -2412,7 +2417,7 @@ function rmVerdictText(box, name) {
 
 // Where a reading's name came from, for its list tag.
 function rmOrigin(box, e) {
-  const o = e.kind === 'pair' ? e.origin : barNames(box).names.get(e.name)?.[0];
+  const o = readingOrigins(box, e)[0];
   if (!o) return null;
   const list = nameList(o.list);
   return { list, entry: list?.entries[o.index] || null };

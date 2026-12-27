@@ -15,9 +15,10 @@ what fits a bar, how readings rank, or the two-bar pairing.
 ## Commands
 
 ```bash
-npm test                  # both suites (node:test) against this working copy — under a second
+npm test                  # matcher, generated page and HarfBuzz widths against this working copy
 npm run serve             # Recto with this plugin → http://localhost:5051 (.claude/launch.json "recto")
-npm run smoke             # Recto's headless-Chrome smoke test with this plugin — 1–2 min
+npm run smoke             # Recto's headless Chrome run with this plugin and its local smoke steps
+npm run smoke -- --only startup  # bar selection, near-miss pins and pill editing
 npm run sync:recto:check  # what differs from Recto's copy; exit 1 if anything does
 npm run sync:recto        # copy the three folders into ../Recto — only when asked
 node tests/plugins/redaction_matching/matching.test.mjs   # the matcher suite alone
@@ -42,8 +43,11 @@ node tests/plugins/redaction_matching/matching.test.mjs   # the matcher suite al
   `last`-only entries with a `note` and `links`; off by default). Grep them, never read
   them whole.
 - `tests/plugins/redaction_matching/` — `matching.test.mjs` runs `api.js` under Node with the
-  host's globals stubbed; `page.test.mjs` checks the generated page (imports
-  `tools/build.mjs`, which here is Recto's build with this plugin overlaid).
+  host's globals stubbed. `page.test.mjs` checks the generated page and local script.
+  `widths.test.mjs` compares the advance table with HarfBuzz for the local lists in every
+  installed face. `tools/build.mjs` overlays this plugin and exports Recto's `WEB` for
+  the shaper, HarfBuzz and fonts. Recto's browser harness loads `smoke.mjs` from this
+  checkout when it serves the overlay.
 - `guide/plugins/redaction-matching/README.md` — the design doc. Its links to `../README.md`
   and `../redaction-refiner/…` resolve in Recto (`../Recto/guide/plugins/`).
 - `tools/` — `recto.mjs` (where Recto is), `build.mjs`, `serve.mjs`, `smoke.mjs`,
@@ -84,16 +88,24 @@ fields to both at load; it reads `state.currentPage`, `els.viewerContainer`), `G
   (`rmSetPanelOpen`); `data-side-panel` on `#tools-sidebar` marks it for the host.
 
 **Box fields.** Reads `type` (`'redaction'`; `'embedded'` spans give a line's
-`baseCharPositions` `{ c, w }`), `page`, `x y w h` (image px, 96 DPI), `lineId`, `fontFamily`,
+`baseCharPositions` `{ c, x, w }`), `page`, `x y w h` (image px, 96 DPI), `lineId`, `fontFamily`,
 `sizePt` (PDF points), `bold`, `italic`, `kerning`, `uppercase`, `letterSpacing`,
-`spaceWidth` / `defaultSpaceWidth`, `tolerance`, `refineInfo`. Writes `widths`, `widthFace`,
-`verdicts`, `matchPick`, `nameSettings`, `candidates`, `text` / `labelText`, `labelColor`,
-`labelAlign`, `spaceWidth` / `defaultSpaceWidth` / `nativeSpaceWidth`.
+`spaceWidth` / `defaultSpaceWidth`, `tolerance`, `refineInfo` and `ink`. `widthFields` records
+`widths`, `widthFace`, `widthRule` and `widthHow` (line layout), `widthLoosePens` (printer
+spacing), `widthOpen` and `widthOpenSide` (unanchored edges), `widthPitch` (fixed character
+advance), `widthError`, `shapedFace` and `unshaped`. Also writes `verdicts`, `matchPick`,
+`nameSettings`, `candidates`, `text` / `labelText`, `labelColor`, `labelAlign`, `spaceWidth` /
+`defaultSpaceWidth` / `nativeSpaceWidth`.
 
 **Optional providers**, each absent → that feature no-ops:
+- `vector_redactions/vector-redactions.js` supplies `pdfMeasureWidths(box, strings)` →
+  `{ widths, face, lacking }` or null. When the PDF supplies widths, the matcher uses
+  those alone and skips names with characters missing from its font.
 - `ocr_tool` (`../Recto/web/plugins/ocr_tool/hypothesis-view.js`): `ocrTestHypothesis(box,
   name)` → `{ verdict: 'consistent' | 'contradicted' | 'no-evidence', … }` (page-pixel
-  verdicts), `ocrMeasureWidths(box, strings)` → `{ widths, face }` (the page's own face).
+  verdicts), `ocrMeasureWidths(box, strings)` → `{ widths, face, rule, … }` (the page's
+  own face or offsets from the whole line). `ocr_tool/document-type.js` supplies
+  `ocrDocumentType()` → `{ kind, by, browser }` or null for the document overview.
 - `redaction_refiner` (`../Recto/web/plugins/redaction_refiner/redaction-refiner.js`): writes
   `box.refineInfo` (`exact`, `x`, `w`, `left` / `right` with `kind`, `blocked`, `margin`),
   emits `redaction:refined` `{ boxId, remnants }`, reads `state.namesData` /
@@ -125,7 +137,7 @@ the file.
   new seam there is made in Recto, named for what it does.
 - Geometry is image px at 96 DPI, type size is `sizePt` in points; convert with `GEO`, never
   with re-derived constants (`0.75`, `4/3`, `133`).
-- Visibility goes through the `.hidden` class (the panel does); the paste area and the
-  matches card still set `style.display`.
+- Use the `.hidden` class for the panel and the ℹ card. The name field accepts pasted
+  lists. The selected bar's fits and folded near misses live under `#rm-bar`.
 - Keep the design doc current with the code, in the same change. Recto's `guide/ui-map.md`
   lists baseline controls only; this plugin's UI is described in its own doc.

@@ -6,8 +6,8 @@
 //
 //   node tools/smoke.mjs [--only <golden name>] [--chrome <exe>] [--recto <path>]
 //
-// A plugin's own smoke steps (tests/plugins/<name>/smoke.mjs) are read from
-// Recto's copy of that folder: one added here counts once it is synced.
+// Recto follows the web/plugins/<name> overlay to this checkout's
+// tests/plugins/<name>/smoke.mjs, so local steps run before sync.
 
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';

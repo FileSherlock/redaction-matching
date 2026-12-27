@@ -4,18 +4,18 @@
 //
 // The plugin's suites import this file by the path they have in Recto
 // (tests/plugins/redaction_matching/page.test.mjs → ../../../tools/build.mjs),
-// so they run unchanged in both repositories. WEB is this repository's web/,
-// where they read the plugin's own files; the rest of the page is Recto's.
+// so they run unchanged in both repositories. WEB points to the host's
+// shaper, fonts and vendor files. Tests find plugin files relative to themselves.
 
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { NAME, PLUGIN, RECTO, REPO } from './recto.mjs';
+import { NAME, PLUGIN, RECTO } from './recto.mjs';
 
 const recto = await import(pathToFileURL(path.join(RECTO, 'tools', 'build.mjs')).href);
 
-export const WEB = path.join(REPO, 'web');
+export const WEB = recto.WEB;
 
 const hash8 = file => createHash('sha256').update(fs.readFileSync(file)).digest('hex').slice(0, 8);
 const walk = dir => fs.readdirSync(dir, { withFileTypes: true }).flatMap(e =>

@@ -11,8 +11,8 @@
 //   web/plugins/redaction_matching/      the plugin
 //   tests/plugins/redaction_matching/    its suites (Recto's node --test runs them too)
 //   guide/plugins/redaction-matching/    its docs
-// New and changed files are copied; a file Recto has there and this
-// repository does not is removed. Dotfiles and editor backups (*~) are left out.
+// Copy new and changed files, including executable bits. Remove files only
+// Recto has in these folders. Leave out dotfiles and editor backups (*~).
 //
 // THE GUARD. A sync overwrites Recto's copy, so it first checks that the copy
 // came from here: a version this repository's git knows (committed or staged),
@@ -33,6 +33,7 @@ for (const a of args)
 
 const STATE = path.join(REPO, '.recto-sync.json');
 const sha = buf => createHash('sha256').update(buf).digest('hex');
+const execBits = (root, rel) => fs.statSync(path.join(root, rel)).mode & 0o111;
 const skip = name => name.startsWith('.') || name.endsWith('~');
 const walk = (dir, root = dir) => (fs.existsSync(dir) ? fs.readdirSync(dir, { withFileTypes: true }) : []).flatMap(e => {
   if (skip(e.name)) return [];
@@ -59,7 +60,8 @@ for (const folder of FOLDERS) {
     const rel = `${folder}/${f}`;
     const here = mine.includes(f) ? fs.readFileSync(path.join(REPO, rel)) : null;
     const there = theirs.includes(f) ? fs.readFileSync(path.join(RECTO, rel)) : null;
-    plan.push({ rel, here, there, op: !there ? 'new' : !here ? 'extra' : here.equals(there) ? 'same' : 'changed' });
+    const same = here && there && here.equals(there) && execBits(REPO, rel) === execBits(RECTO, rel);
+    plan.push({ rel, here, there, op: !there ? 'new' : !here ? 'extra' : same ? 'same' : 'changed' });
   }
 }
 const differ = plan.filter(p => p.op !== 'same');
@@ -90,7 +92,10 @@ if (foreign.length && !force) {
 for (const p of differ) {
   const dst = path.join(RECTO, p.rel);
   if (p.op === 'extra') fs.rmSync(dst);
-  else { fs.mkdirSync(path.dirname(dst), { recursive: true }); fs.writeFileSync(dst, p.here); }
+  else {
+    fs.mkdirSync(path.dirname(dst), { recursive: true });
+    fs.copyFileSync(path.join(REPO, p.rel), dst);
+  }
 }
 
 // Recto's folders now hold exactly this repository's: remember them.

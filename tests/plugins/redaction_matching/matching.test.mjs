@@ -358,6 +358,37 @@ test('a bar the PDF itself measures: its edges, its letters, its tolerance; a st
   } finally { delete globalThis.pdfMeasureWidths; }
 });
 
+test('a justified line without a line limit excludes names the reader cannot lay out', async () => {
+  useNames([person(null, 'Ada'), person(null, 'Bob')]);
+  const box = bar({ w: HB.Bob });   // Bob's font advance happens to match the black rectangle
+  box.refineInfo = { ...exactInfo(box), exact: false, left: { kind: 'word' }, right: null };
+  utbState.boxes = [box];
+  globalThis.ocrMeasureWidths = async (b, strings) => ({
+    face: 'times16', rule: 'Word, printed through Adobe Distiller', justified: true, far: 'right',
+    widths: strings.map(s => s === 'Ada' ? b.w + .04 : null),
+  });
+  try {
+    await calculateWidthsForRedaction(box.id);
+    assert.equal(rmGrade(box), 'exact');
+    assert.deepEqual(fitRange(box), { under: .05, over: .05 });
+    assert.deepEqual(getBoxMatches(box), ['Ada']);
+    assert.equal(box.widths.Bob, undefined);
+  } finally { delete globalThis.ocrMeasureWidths; }
+});
+
+test('letter spacing applies to font advances but leaves whole-line offsets unchanged', async () => {
+  const box = bar({ w: 40, sizePt: 12, letterSpacing: .01 });
+  const names = ['Ada', 'Bob'];
+  const widths = [box.w - .04, null];
+  globalThis.ocrMeasureWidths = async () => ({ face: 'calibri102', rule: 'links', widths });
+  try {
+    assert.deepEqual((await measureNames(box, names)).widths, { Ada: widths[0] });
+    globalThis.ocrMeasureWidths = async () => ({ face: 'calibri102', widths });
+    const spacing = 2 * box.letterSpacing * GEO.docPtToPx(box.sizePt);
+    assert.deepEqual((await measureNames(box, names)).widths, { Ada: widths[0] + spacing, Bob: HB.Bob + spacing });
+  } finally { delete globalThis.ocrMeasureWidths; }
+});
+
 test('the Word grid limit is final for both directions, missing glyphs and typed names', async () => {
   useNames([person(null, 'Ada'), person(null, 'Bob'), person('Cy', 'Dee')]);
   const box = bar({ w: 40, letterSpacing: .01, sizePt: 12 });

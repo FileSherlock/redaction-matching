@@ -1260,9 +1260,9 @@ async function settleSpaceWidth(box, stale = () => !rmLive(box)) {
 // that set none (Word, by default) laid "Groff" at f + f, and HarfBuzz's
 // ff / tt ligatures would put such a name half a pixel short of its bar.
 // Then, where a reader has read the row, the optional ocrMeasureWidths lays
-// the names out in the face that drew the page, and its widths win (a name
-// its glyph set cannot draw keeps the HarfBuzz width, except when an entire
-// line must be verified on a Word grid). A name gets no width
+// the names out in the face that drew the page, and its widths win. A name
+// its glyph set cannot draw keeps the HarfBuzz width only when the reader
+// measures plain advances. A name gets no width
 // rather than a wrong one: the shaper's 0 for a name it could not measure
 // fitted every bar narrower than the redactor's padding (a 5.5 px bar fitted
 // all 2,885 names), and a font that failed to load said "No name fits" on
@@ -1328,18 +1328,16 @@ async function measureNames(box, strings) {
     try {
       const r = await ocrMeasureWidths(box, strings);
       if (r && Array.isArray(r.widths)) {
-        // With a line limit the reader returned the bar width plus the
-        // signed displacement of the worst letter. A plain font advance
-        // cannot stand in for a missing displacement, or change it.
-        const strict = r.rule && Number.isFinite(r.lineLimit) && r.lineLimit >= 0;
+        // Every layout rule returns the bar width plus a signed offset.
+        // Only plain advances take letter spacing or a HarfBuzz fallback.
+        rule = r.rule || null;
         strings.forEach((c, i) => {
-          if (strict) {
+          if (rule) {
             if (Number.isFinite(r.widths[i])) widths[c] = r.widths[i];
             else delete widths[c];
           } else if (r.widths[i] != null) widths[c] = spaced(c, r.widths[i]);
         });
         face = r.face || null;
-        rule = r.rule || null;
         // a page whose letters stand a little off the font's own widths: the reader says so (a printer's grid moved them, by the look of it)
         loosePens = !!r.loosePens;
         // A line end without an anchor, or a neighbour behind a tab.
@@ -1351,7 +1349,10 @@ async function measureNames(box, strings) {
         // far: the side with no letters, whose end the paragraph gave
         if (rule) {
           how = { justified: !!r.justified, readings: r.readings || [], reads: {}, ...(r.far ? { far: r.far } : {}) };
-          if (strict) { how.lineLimit = r.lineLimit; if (r.loose) how.loose = true; }
+          if (Number.isFinite(r.lineLimit) && r.lineLimit >= 0) {
+            how.lineLimit = r.lineLimit;
+            if (r.loose) how.loose = true;
+          }
           strings.forEach((c, i) => { if (r.reads?.[i]) how.reads[c] = r.reads[i]; });
         }
       }

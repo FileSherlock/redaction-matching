@@ -15,7 +15,7 @@ what fits a bar, how readings rank, or the two-bar pairing.
 ## Commands
 
 ```bash
-npm test                  # matcher, generated page and HarfBuzz widths against this working copy
+npm test                  # matcher, undo, generated page and HarfBuzz widths against this working copy
 npm run serve             # Recto with this plugin → http://localhost:5051 (.claude/launch.json "recto")
 npm run smoke             # Recto's headless Chrome run with this plugin and its local smoke steps
 npm run smoke -- --only startup  # bar selection, near-miss pins and pill editing
@@ -45,7 +45,8 @@ node tests/plugins/redaction_matching/matching.test.mjs   # the matcher suite al
 - `tests/plugins/redaction_matching/` — `matching.test.mjs` runs `api.js` under Node with the
   host's globals stubbed. `page.test.mjs` checks the generated page and local script.
   `widths.test.mjs` compares the advance table with HarfBuzz for the local lists in every
-  installed face. `tools/build.mjs` overlays this plugin and exports Recto's `WEB` for
+  installed face. `undo.test.mjs` runs `api.js` on Recto's own `undo.js`.
+  `tools/build.mjs` overlays this plugin and exports Recto's `WEB` for
   the shaper, HarfBuzz and fonts. Recto's browser harness loads `smoke.mjs` from this
   checkout when it serves the overlay.
 - `guide/plugins/redaction-matching/README.md` — the design doc. Its links to `../README.md`
@@ -78,6 +79,9 @@ fields to both at load; it reads `state.currentPage`, `els.viewerContainer`), `G
 - `shaping.js`: `Shaping.widths({ strings, family, bold, italic, size, scale, kerning,
   ligatures, space_width })` → `{ results: [{ width }] }` — HarfBuzz, image px. Never measure
   with the browser (`getBBox`).
+- `undo.js`: `utbUndo.capture(boxes)` → token, `utbUndo.commit(token, label, key)`,
+  `utbUndo.onChange(fn)`. A restore puts back **every** field a box had, so whatever the
+  panel changes on a bar goes through `rmStep` / `rmSettingsStep`.
 - Controls it reads by id, all in text_tool's Text panel: `#tolerance`, `#tt-name-case`
   (its Redaction match section — the letter case applies on top of a bar's format),
   `#kerning` (Pair kerning, a checkbox: the selection's kerning as drawn),

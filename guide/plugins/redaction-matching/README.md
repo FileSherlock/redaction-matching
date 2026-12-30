@@ -1,116 +1,94 @@
 # Redaction Matching — `redaction_matching`
 
-Matches candidate names against redaction bars by **measured width**, and
-shows the result on the bar and in the *Name matching* panel. It owns that
-right panel (the `#tools-sidebar` host, its toolbar toggle, CSS and wiring),
-the name lists (`web/plugins/redaction_matching/*.json` + the names typed into
-the panel), each bar's *formats* and filter, and the label each bar
-shows. It does **not** detect bars — it matches against whatever `redaction`
-boxes exist (from `ocr_tool`, or the Add-Box tool).
+Select a redaction box in Recto and open **Name matching**. The plugin
+uses existing boxes from the reader or Add Box. It compares the text
+you supply and entries from enabled lists with the available space.
 
-## Where it is developed
+1. Check **How this width is found**. A bar's black rectangle may extend
+   beyond the text. Even an exact width can fit several names.
+2. Choose lists under **Names**. Use **Format** and **Filter** to control
+   which spellings the plugin tries. With no selection you edit defaults.
+3. Compare the offsets and [pixel verdicts](#page-pixel-verdicts).
+   Use ℹ to inspect the source entry. A pin records your choice.
+   Even a single fit can be wrong if the true name is absent.
 
-In a repository of its own, **`redaction-matching`** (`../redaction-matching`,
-beside Recto — the arrangement tol0's engine has). Recto's
-`web/plugins/redaction_matching/`, `tests/plugins/redaction_matching/` and
-`guide/plugins/redaction-matching/` are verbatim copies of that repository's
-folders at the same paths, synced in by its `npm run sync:recto`: change them
-there, never in Recto — the sync refuses to overwrite a copy that was changed
-in Recto. In `redaction-matching`, `npm run serve` is this site with the
-working copy in place of Recto's (`tools/serve.mjs --plugin <folder>`).
-Both `npm test` and `npm run smoke` use that checkout's code, lists and tests.
+See [the panel](#the-panel) for controls and [Two bars, one name](#two-bars-one-name)
+for names split across a line break.
 
-## Lists — what names there are
+To change what gets measured, see [Names and filters](#choose-names-and-filters)
+and [Formats](#formats). To check a measurement, see [Widths](#widths)
+and [Which names fit](#which-names-fit). For maintenance, see
+[the source repository](#where-it-is-developed).
 
-A bar is compared with the names of every list that is **on**. The lists are
-the whole document's:
+## The panel
 
-| List | File | On at start |
-| --- | --- | --- |
-| People | `names.json` — 2,439 people, with their aliases, titles, suffixes, nicknames, and a middle initial, gender, e-mail addresses and links where known | yes |
-| Businesses | `contacts-businesses.json` — the businesses of the contacts book, with a note and their page | no |
-| Your names | typed or pasted into the panel | yes |
+With no selection the panel summarizes the document, groups bars by
+grade and links to each page. A typewriter may establish only a
+character count. A justified paragraph can supply a missing endpoint.
+Select a bar and open **How this width is found**. The panel remembers
+whether you leave it open.
 
-A shipped list is a JSON array in the plugin's folder, fetched through
-`assetURL` (so its URL carries the file's hash), declared by one line of
-`NAME_LISTS` in `api.js`. An entry is either an object or a **plain string**,
-which every format writes as it stands (an e-mail address list is a file of
-strings and a line in `NAME_LISTS`):
+| Grade | What you can conclude |
+|---|---|
+| Exact | Both ends are measured. Several spellings can have the same width. |
+| Likely | Two OCR anchors depend on spacing, a partial word or another assumption. |
+| Width unknown | At most one end is fixed. Listed names can fit under the black without matching a known width. |
+| Estimated | The measurement relies on raster or manually placed edges. |
+| Not measured | No usable measurement. Check the reason before changing the list. |
 
-```json
-{ "first": ["Edward", "Jay"], "middle": null, "last": ["Epstein"], "prefix": null,
-  "nickname": null, "suffix": null, "gender": null, "email": [],
-  "links": { "adress-book": "p17", "wiki": "EdwardEpstein" } }
-```
+Green edges come from letters, amber from ink, blue from paragraph
+limits and red from unresolved gaps. Hover over the width for the face.
+Check **Fits** for the allowed range in each direction.
 
-- `first`, `last` — a person's first spelling is their own, the others are
-  aliases; a business is a `last` alone.
-- `middle` — a middle name or initial (a string, or several spellings).
-- `prefix`, `suffix`, `nickname` — one each, or null.
-- `gender` — `"f"` or `"m"` (`female` / `woman`, `male` / `man` read the
-  same); any other value counts as *not recorded*, as null does.
-- `email` — the person's addresses. One cut off where the list was read
-  (`jcayne@`, `katieford@fordmanagement.` — no domain ending after the @) is
-  written by no format: measured short, it could fit a bar the real address
-  would not. The ℹ card shows it, marked *cut off* (68 in `names.json`).
-- `note` — shown in the ℹ card (a business's address, number or contact). An
-  entry whose note says it is a *section heading* (BRAZIL, MEDICAL — the
-  contacts book's headings) is not a name and is skipped.
-- `links` — where the entry was read and where to read more, shown in the ℹ
-  card. `"adress-book": "p17"` (spelled so in the lists) is the page of the
-  address book, linked to that page of its PDF
-  ([Jeffrey Epstein's Little Black Book](https://archive.unbarpdf.com/other/Jeffrey%20Epstein%27s%20Little%20Black%20Book.pdf),
-  `#page=17`; `NAME_ADDRESS_BOOK` in `api.js`). `"wiki"` marks a section of Wikipedia's
-  [List of people named in the Epstein files](https://en.wikipedia.org/wiki/List_of_people_named_in_the_Epstein_files):
-  its anchor is the value, or the entry's first last name when the value is
-  empty (`"wiki": ""` on Dershowitz → `#Dershowitz`; `"EdwardEpstein"`,
-  `"Mountbatten-Windsor"`, `"Bill_Gates"` where the section's anchor is not the
-  last name). Any other key shows its value: an http(s) address as a link,
-  anything else as text.
+The panel shows up to 12 fits. Choose **Show all** or expand near
+misses. Click a name to pin it and click again to release it.
+`]` starts with the first reading and `[` with the last when no
+label is shown. A pin never changes rank, tolerance or fit count.
 
-Every field but `first` and `last` may be missing, null or empty. In
-`names.json` they are filled only where the list itself says so: a **gender**
-from a title that gives one (Mr, Ms, Mrs, Miss, Sir, Lady, Lord, Prince,
-Princess, Duke, Duchess, Earl, Baron, Baroness, Viscount, Viscountess,
-Marquess, Sheikh, Sultan, Señor) on an entry of one person — 91 of them; an
-entry for a couple (*Sir* over "Anthony" and "Carole" Bamford) is left
-without one — and a **middle initial** where a spelling of the first name
-writes it beside the plain one ("Jeffrey" and "Jeffrey E.": 23). 412 entries
-have e-mail addresses, 1,880 their address-book page and 169 a Wikipedia
-section; every business has its page. The Names section says, per list, how
-many entries record a gender, a middle name, an e-mail address.
+Hover over ℹ for the width, offset, pixel result, source details and
+any paired bar. The card lists up to three matching entries and counts
+the rest. Follow source links in a new tab. Click, tap or press Enter
+to keep the card open. Only keyboard activation moves focus into the
+card. Escape closes it and returns focus to ℹ from inside the card.
+Clicking ℹ again or clicking outside, hiding the panel or scrolling
+the reading away also closes it.
 
-Your names come one per line or comma-separated (a comma is always a
-separator). A typed name is a person: its last word is the last name and the
-words before it the first (`Lex Wexner`; `Ghislaine de Rothschild` is first
-`Ghislaine de`, last `Rothschild`); one word is a name of its own; anything
-with an `@` is written as typed. Adding a name switches Your names on.
+A page click opens the panel and scrolls the bar into view on release
+so the page cannot shift during a drag. A tool that owns page clicks
+takes precedence. Selecting from another panel preserves that panel.
+Drag the left edge to resize or double-click to reset. Below 769 px
+drag the top of the bottom sheet. The browser remembers visibility
+(`recto.nameMatching.open`, initially open), but size resets.
 
-The eye button on a fitting name **hides** the entry behind it from every
-bar — a whole person, with all their spellings, and every entry that writes
-the same reading (`names.json` holds a few people twice or three times; a
-two-bar reading hid only the first); a typed name simply leaves Your names.
-*Show again* (Names section) brings the hidden back. Pasting is linear: 60,000
-names go in in a fraction of a second.
+## Choose names and filters
 
-`state.namesData` holds every entry of the shipped lists as the files have
-them, and `state.customCandidates` Your names as typed: a refiner reads both
-as a vocabulary (a name beside a bar is a whole word). `state.candidates` is
-what a new bar would be compared with — `embedded_text_viewer`'s capitals
-test reads it.
+**Names** applies document-wide. People (`names.json`) and Your names
+start enabled. Businesses (`contacts-businesses.json`) starts off.
+Check the counts for available middle names, genders and addresses
+before relying on a field.
 
-## Formats — how a bar writes a name
+- Type to compare with the selected bar even without an enabled list.
+  Enter or **Add** saves the entry and enables Your names. Shift+Enter
+  adds a line. Paste one entry per line or separate with commas.
+  Every comma splits. The last word is the surname, earlier words
+  form the given name. One word stands alone. Text containing `@`
+  stays literal.
+- The eye hides matching source entries and their other spellings
+  on all bars, including duplicates. **Show again** restores them.
+  Hiding a typed name removes it from Your names.
+- **Filter** applies to one bar. Starts with and Ends with ignore
+  case and follow the formatted order. A refiner can supply or clear
+  visible letters until you type or clear that field yourself.
+  All gender groups start enabled. Keep **Not recorded** to include
+  typed names, literal strings and most people.
 
-A **format** is a pattern of a name's parts and the characters between them.
-A part is written the way it comes out:
+## Formats
 
-| Pattern | Sarah Kellen | Aspen Club (a business) |
-| --- | --- | --- |
-| `{First} {Last}` | Sarah Kellen | Aspen Club |
-| `{LAST}, {First}` | KELLEN, Sarah | ASPEN CLUB |
-| `{F}. {Last}` | S. Kellen | Aspen Club |
-| `{first}.{last}` | sarah.kellen | aspen club |
-| `{Title} {Last}` | *(none — no title)* | *(none)* |
+A new bar takes the defaults unless its context suggests formats.
+Manual choices on the bar or defaults always win. **Apply to all bars**
+copies formats and spelling options to existing and future bars.
+Filters stay local. All aliases are enabled initially so the matcher
+can try spellings other than the first.
 
 | Part | Writes |
 | --- | --- |
@@ -122,50 +100,48 @@ A part is written the way it comes out:
 | `{Ms}` `{Mrs}` `{Miss}` | *Ms*, *Mrs*, *Miss* for an entry recorded as a woman |
 | `{Email}` `{User}` `{Domain}` | an address, the part before its @, the part after it |
 
-A part in capitals comes out in capitals (`{LAST}`), in lowercase in
-lowercase (`{last}`), otherwise as the list has it; an initial is a capital
-unless it is written `{f}`. Every part but the first and last name exists for
-some entries only, and a format that asks for one writes **nothing** for an
-entry without it. A missing first or last name drops out together with the
-characters before it, so an entry with one name (a business, `Abby`) reads
-the same under every format — but never as a lone initial. Every other
-character stands as typed; a `\` writes the sign after it as it stands (`\[`,
-`\{`, `\|`, `\\`).
+Use `{Last}` for list spelling, `{LAST}` for capitals and `{last}` for
+lowercase. Initials default to capitals. `{f}` gives lowercase.
+A missing first or last name drops its separator. A lone name cannot
+become just an initial. Other required parts must exist. The matcher
+skips variants that would duplicate a middle name already in a spelling.
 
-Two signs make one pattern several, the way a regular expression matches
-several strings — here, though, every string is **made** and measured:
+| Pattern | Result |
+|---|---|
+| `{First}[ {M}.] {Last}` | With and without the middle initial when available. Optional groups can nest. |
+| `{First\|F.} {Last}` | Full given name or initial with a full stop. |
+| `{LAST}, {First}` | Uppercase surname first. A business supplies only the surname field. |
 
-| Pattern | Makes |
-| --- | --- |
-| `{First}[ {M}.] {Last}` — `[ … ]` is optional | Jeffrey Epstein, Jeffrey E. Epstein |
-| `[{Title} ]{First} {Last}` | Abdul Alianizi, Dr Abdul Alianizi |
-| `{First\|Nick} {Last}` — `{A\|B}` is either part | Dara Gehringer, Preece Gehringer |
-| `{First\|F.} {Last}` — each choice with text of its own | Sarah Kellen, S. Kellen |
-| `{Mr\|Ms}. {Last}` | Mr. … for the men, Ms. … for the women |
+Type separators literally. Escape special characters with a backslash
+(`\[`, `\{`, `\|`, `\\`). Split patterns exceeding 32 variants because
+each variant generates more measurements. Combine multiple formats.
+Text panel **Letter case** applies last. **As typed** leaves the
+format in control. Merge identical final readings while keeping all
+sources. Pairs merge only when both halves match.
 
-The pattern is read into a tree (text, parts with their choices, optional
-groups, which nest) and spelt out into its **variants**, plain patterns of the
-first kind; each writes its names, and the format's names are all of theirs.
-A pattern of more than 32 variants is refused (*make it two formats*): every
-name is measured, and a few choices multiply quickly. A middle name is not
-written twice: under `{First} {M}. {Last}` the spelling "Jeffrey E." (which
-writes it already) makes nothing, and "Jeffrey" makes *Jeffrey E. Epstein*.
+### The pill editor
 
-A bar can have **several formats on**; its names are all of theirs. *Every
-spelling of first / last names* (on by default) takes every alias a person has
-— the memos write `Lex Wexner` and `Adriana Mucinska`, second aliases in the
-list, and a name the list holds but never generates is a bar the page pixels
-are never asked about.
+Click a pill to change its part, case or punctuation. Blue means name,
+violet title, green address and grey literal text. `␣` marks spaces.
+Use **+ or another part** for alternatives. **?** changes whether the
+dashed group is optional. The palette inserts parts in their usual
+positions and makes uncommon parts optional beside other parts.
 
-Formats belong to **each bar** (`box.nameSettings`): a new bar starts with a
-copy of the defaults, which the panel edits while no bar is selected; *Apply
-to all bars* gives every bar — and every new one — the selected bar's formats
-and spellings.
+Use arrows or drag to a caret. Drop on a part to swap while leaving
+separators in place. Drag text or a group to move it as a unit.
+Removing a part removes its following separator or the preceding one
+at the end. Clear a separator to remove it immediately. Escape leaves
+it empty. **Type a pattern** updates pills after each valid edit.
+An invalid edit leaves the last valid pattern active. Check up to
+three examples and the filtered total. Over 20,000 readings can be slow.
 
 ### Formats from the bar's place
 
-What stands beside a bar says what it hides, so a bar whose place is known starts
-with the formats of that place instead of the defaults (`barField`, `NAME_FIELDS`):
+`settleField` checks visible context again before measuring unless
+`nameSettings.own` records a choice. Prefer reader text. Exclude
+characters centred under bars and separate words across covered
+stretches. Omit overlapping spans without character positions.
+Recount surnames when lists, lines or bars change.
 
 | The bar stands | Formats on | Listed, off |
 | --- | --- | --- |
@@ -183,536 +159,194 @@ with the formats of that place instead of the defaults (`barField`, `NAME_FIELDS
 | in other running text, where the bar itself is narrow | `{Last}`, `{First}`, `{First} {Last}` | |
 | elsewhere in running text | the defaults | |
 
-A heading needs five visible capitals across the line, or four with a digit.
-A lowercase letter anywhere on the line or a colon just before the bar rules
-it out. A lone `FBI` is too short.
-
-For the narrow-bar count, the matcher uses bars with two exact anchors, excluding
-linked pairs and bars whose line already specifies a format. A bar is narrow
-below 3.5 em (4.5 em in capitals). If the document shows a pattern of surnames,
-that pattern takes precedence even on the narrow bars themselves.
-
-The matcher also looks for surnames in all capitals after a mixed-case first
-name, with or without a middle initial (`Ada QUINN`, `Ada E. QUINN`). When
-it sees this at least three times and at least twice as often as the usual
-spelling, it uses `{LAST}` for `{Last}` in the inferred formats.
-
-Which formats a place gets was counted on the open text of 15,000 documents: 89 %
-of what stands between `<` and `>` is an address, 93 % of what follows a title is
-one word; in a line of capitals 12 names of 24 were in capitals too, 10 were not. The
-third row is how a mailer writes an address that has no name
-(`"a@b.org" <a@b.org>`): two exact bars whose widths agree to 0.3 px. The two hide
-one text, so only an address that fits both is a fit on either (`twinBar`). A header
-that writes one correspondent so may write the other so too: where To is an address
-twice, From's quotes held an address in 4 of 16 mails and a name in 5; where To has a
-name, an address in none of 101. Both are tried there (`headerNamesByAddress`).
-
-The matcher reads the text boxes on the bar's row, preferring a reader's text
-to the PDF's own. Both `barLine` and the document's surname counts exclude
-letters whose centres fall under a bar. A covered stretch separates the words
-on either side. When a span overlaps a bar and has no letter positions, the
-matcher leaves the whole span out of those counts. The document's text is read
-for its surnames once, and again when a list, a line or a bar changes.
-The place is asked again before each measurement (`settleField`), as a line may be
-read after its bar was found. The Format section says where the formats come from.
-A format somebody sets — on the bar, on the defaults, or with *Apply to all bars* —
-always wins, and the place is not asked again (`nameSettings.own`).
-
-### The pill editor
-
-A format opens as **pills on a track**, one per part of its tree, coloured by
-what they are — a name (blue), a title (violet), an e-mail address (green),
-text (grey, its spaces shown as ␣) — with a dashed frame around what is
-optional (its **?** makes it required again):
-
-- **Click** a pill for its controls. A part has one row per choice — which
-  part, its case (**Aa** as written, **AA** capitals, **aa** lowercase; an
-  initial **A** or **a**), a full stop after it — and *+ or another part* adds a choice (after
-  First comes Nickname, after Mr comes Ms). Text has one click for the usual
-  separators (␣ `,␣` `,` `.` `.␣` `_` `-` `@`) and a field for anything else.
-  Clearing the field immediately removes the text from the pattern. Type a
-  replacement in the same field or press Escape to leave it empty.
-  Both have *Optional*, ← →
-  (a part changes places with the next part, the text between staying where it
-  is), and remove (a part goes with the text after it, or — last — the text
-  before it, so what stood around it still reads). Escape closes them.
-- **Drag** a part or optional group to the caret to reorder the parts, or
-  onto the middle of another part to swap the two. Both keep the separators
-  in place. Drag a text pill to move the separator itself. Touch works too.
-- **The palette** under the track adds First, Middle, Last, Title, Suffix,
-  Mr / Ms, E-mail or Text — at a click where it usually goes (a title first,
-  the middle initial after the first name, the rest last), or dragged to
-  where it should. A part only some entries have comes **optional**, with its
-  separator, beside other parts — `+ Middle` on `{First} {Last}` makes
-  `{First}[ {M.}] {Last}` — so the format still writes everyone else.
-- Under it: up to three **examples** (the first person each variant can
-  write, the richest first) and **how many names** the format makes for the
-  bar, through its filter and in its letter case; past 20,000 the count warns
-  that measuring will take a while. The Format section's head line gives the
-  bar's total.
-
-*Type a pattern* is the same format as text. Typing redraws the pills at each
-keystroke that leaves the pattern readable (an error says what is wrong and
-the format keeps its last good pattern); a change made with the pills writes
-the pattern again.
-
-**Letter case** in Recto's Text panel (its Redaction match section; text_tool's `box.uppercase`, per bar)
-applies *on top of* the format — leave it at *As typed* and the format
-decides; the panel shows a chip while it is set (`embedded_text_viewer` sets
-it to capitals when the bar's line writes its other names that way). The
-hypothesis tester and the page-face widths apply it the same way, so all
-three see the same string.
-Formats and aliases that produce the same text after applying letter case
-count as one reading. The matcher keeps every list entry behind it. It merges
-two pair readings only if they display the same text on both bars.
-
-Each bar also has a **filter**, its own (*Apply to all bars* leaves it be):
-
-- **Starts with / ends with** — one or more letters, case-insensitive, on the
-  name as written (so under `{LAST}, {First}` the start is the last name's).
-  A refiner that finds a letter of the hidden name sticking out of the bar
-  fills it for that bar through the `redaction:refined` event (*seen* in the
-  Filter summary). A later reading can replace or clear either automatic
-  filter. Typing or clearing a field by hand keeps that field under user control.
-- **Gender** — *Women*, *Men*, *Not recorded*, all on at first: which entries
-  the bar's names come from. A typed name, a plain-string entry and most of
-  `names.json` have no gender recorded, so turning *Not recorded* off leaves
-  few names; the context of a bar ("she", "his wife") is what the filter is
-  for.
-
-Typing a pattern or letter filter starts a short delay before measurement.
-Each bar and the defaults have their own timer, so switching bars while
-typing leaves the edit with the bar it belongs to.
-
-What somebody does to a bar here — its formats and spellings, its filter, a
-pinned name — is a step on `text_tool`'s undo stack (`rmStep`), as a change in
-the Text panel is. The Undo of a drag puts back every field a bar had, so a
-format set after it would otherwise go with it, and Redo would not return it.
-The panel's own steps hold the settings or the pin alone: a bar can be pinned
-before its page is read, and keeps the edges, the face and the letters found
-since when the pin is undone. Typing in one field is one step, and so is
-stepping through the names with `[` and `]`. *Apply to all bars* is one step
-too: Undo gives every bar its own formats back and leaves the defaults for new
-bars. The defaults, the lists and the hidden names belong to no bar and are not
-on the stack.
+- Headings need five visible capitals or four and a digit. Lowercase
+  or a colon immediately before the bar rules one out.
+- Mailers can repeat an address in quotes. Exact bars within 0.3 px
+  in width must both fit that address. Another such pair on a nearby
+  header line allows both names and addresses.
+- Count narrow bars only between exact anchors in running text,
+  excluding pairs and bars with a field format. The cutoff is below
+  3.5 em or 4.5 em in capitals because few full names are that short.
+- Surname use takes precedence when a qualifying surname occurs alone
+  at least three times and standalone occurrences total at least
+  twice the ordinary full names. Use `{LAST}` in inferred formats
+  after at least three mixed-first, uppercase-last examples at twice
+  the ordinary spelling frequency.
 
 ## Widths
 
-Widths come from HarfBuzz in the browser — `text_tool`'s
-`Shaping.widths(request)` (`web/plugins/text_tool/shaping.js`, HarfBuzz as
-WebAssembly), called behind a `typeof Shaping !== 'undefined'` guard, so
-without `text_tool` nothing is measured and nothing throws. It is the same
-deterministic shaper `text_tool` draws with; measuring with the browser's own
-`getBBox()` instead reports fallback-font metrics until the page font has
-laid out, and the same name then measures a few pixels wider on some loads
-than on others. Names are measured in the **bar's own face, size and style** — a detected bar adopts them from the text line it is
-connected to (`embedded_text_viewer`'s connect step prefers a line the reader
-certified, whose size is measured from the glyphs, over the embedded layer's;
-where the reader failed on the row, the layer is the reference) —
-resolved through the font catalogue (`family` / `bold` / `italic`), with the
-bar's kerning, letter case and space-width settings applied, and **without
-ligatures** (`ligatures: false`): a producer that set none — Word, by
-default — laid `Groff` at f + f, and HarfBuzz's `ff` / `tt` ligatures would
-put such a name half a pixel short of its bar, outside the pen lattice
-(*Lesley Groff* and *Richard Barnett* on the memo).
+Use image pixels. Detected bars inherit their line's style. Add Box
+uses the nearest span. The matcher measures names in this order.
 
-With **Add Box**, the bar inherits the font, size, bold and italic settings
-of the span nearest the click. This matters on a line with several styles.
-The bar uses the Text panel's width tolerance, including an explicit zero.
-If the control is missing or empty, the tolerance defaults to 3 px.
+1. If `pdfMeasureWidths` returns a result, use the PDF font alone.
+   One missing glyph leaves the whole name without a width. The
+   `lacking` field counts these names. Trying another font or dropping
+   a character could make a name appear to fit.
+2. Otherwise `Shaping.widths` uses the selected family, style, size,
+   case, kerning and space settings. Disable ligatures because they
+   can shorten a name. Browser `getBBox()` can measure a fallback
+   face while loading.
+3. When available, `ocrMeasureWidths` replaces HarfBuzz widths with
+   page measurements. Font builds can share outlines but differ in
+   advance (tol0 `docs/LAWS.md` §10). Keep a HarfBuzz width for a
+   missing glyph only for plain advances. Whole-line layout needs a
+   reader result.
 
-When a reader has read the bar's row, the optional seam
-**`window.ocrMeasureWidths(box, strings)`** (`ocr_tool`, over the reader's
-glyph set) lays the strings out in the face that actually drew the page, and
-those widths replace the HarfBuzz ones; the width's tooltip names the set
-(`measured in the page's own face (calibri102mid_1024)`). When the reader
-measures plain advances, a string the set cannot draw keeps its HarfBuzz
-width. The two agree to the font unit on the
-memos; they differ where a document was set in another build of the face
-(tol0 LAWS §6).
+Start from the bar font's space and add justification stretch from
+the line's own face and style. Recompute on face, size, kerning and
+line changes. Preserve explicit space widths and **Font's**.
 
-Before either, the optional seam **`window.pdfMeasureWidths(box, strings)`** answers for a
-bar of a digital PDF whose edges the file itself gives (`refineInfo.source: 'pdf'`):
-`{ widths, face, lacking }`, the names in the letter widths of the font the PDF carries.
-Nothing else is then asked, the bar is graded *Exact*, and `refineInfo.tolerance` says how
-far the page's own words stray from their font. The bar's **Bold** and *Italic* switches
-choose the style. A name with a letter that font lacks is not compared, and counted.
-
-On a digital page the user's own names come first among those that fit, and are written on
-the bar. A two-bar reading gets that priority on both bars when **Your names**
-supplied the whole pair, even if another list supplied it too. Typing only
-one half gives priority to that single reading alone.
-
-**What could not be measured is never a width.** The shaper is asked to
-report (`report: true`): the face it measured with, and the characters each
-name has no glyph for. A name it gave no width, or one with a character the
-face lacks (`王小明` in Times "fitted" at its placeholder glyph's 37.34 px), is
-not compared — the panel says how many. It counts the names a reader could not
-lay into the bar's line the same way (its glyph set may hold no *é*). A face
-that stands in for the bar's (`Garamond` is not installed, `Nimbus Mono PS` has
-no bold) gets a warning
-chip, `≈ Times New Roman`, and the width's tooltip says why; the page's own
-face, where a reader measured, needs none. When nothing could be measured at
-all — a font that failed to load — the panel says so with the reason
-(`box.widthError`), never *No name fits*; a bar not measured yet says
-*Measuring…* and is measured. The shaper takes the names in batches of 1,500
-and every bar's pass a task of its own, the shown page's bars first, so the
-page answers while a document's bars are measured.
-
-**The space inside a name** (`settleSpaceWidth`) starts with the natural
-space of the bar's font. The matcher measures the line's natural space
-with its bold and italic settings and adds any stretch from justification
-to the bar's space. On a regular Verdana line with no stretch, a bold bar
-uses the bold face's 5.469 px space. The matcher repeats this calculation
-when the bar's face, size, line or kerning changes. A space set by hand
-in the Text panel stays, and so does *Font's*, ticked on a bar whose space had
-been settled.
+Check the substitute-face warning and skipped count. A missing glyph,
+placeholder or failed placement proves no width. `report:true`
+identifies the face and missing characters. `widthError` separates
+failure from no fit. Measurements run in batches of 1,500 with visible
+bars first.
 
 ## Which names fit
 
-A name fits when its measured width lies within the bar's **fit range**:
+Start with **Width tolerance** in the Text panel. A blank control
+defaults to 3 px. Zero stays zero. A tighter setting caps the upper
+tolerance. Compare widths directly to inclusive endpoints because
+subtracting first can round a boundary out of range.
 
-- **Over** (wider than the bar): the tolerance in force. That is the *Width
-  tolerance* in Recto's Text panel (Redaction match), unless a refiner has marked the bar
-  **pen-exact** — both edges derived from the reader's ¼-px OCR pens
-  (`box.refineInfo.exact`, and the bar not moved since) — in which case it is
-  `±0.3 px`, two ⅛-px lattice snaps; a tighter field still wins. Where the refiner
-  solved both anchors from the neighbours' whole words, it says what they leave
-  open (`box.refineInfo.slack`), and for names measured in the page's own face
-  that slack and 0.05 px for rounding is the tolerance (`penTolerance`): often
-  ±0.1 px, up to ±0.3 between two lone marks. The bar's chip shows which
-  (`±0.1 px · pens` / `±0.3 px · pens` / `±3 px`). Where a printer's grid moved the
-  page's letters (a document Word printed to a PDF), names are laid into the line
-  and allowed ±0.05 px on top of what the letters leave; a line that cannot be laid
-  gives ±0.5 px, since a plain width is off by up to that there.
-  On a page laid in whole lines the reader does not measure a width at all: it
-  lays each name into the bar's line, by the rule the page's producer laid it
-  with, and a name fits when one start puts every letter on both sides of the
-  bar on its pen (`box.widthRule` names the rule; Recto's
-  `guide/plugins/ocr-tool/README.md`, "a bar as a hole in its line"). Whenever
-  the reader returns a `rule`, each width is the bar's width plus a signed
-  offset. The matcher uses it unchanged, without adding letter spacing, and
-  skips names the reader could not lay out. This holds even when the reader
-  supplies no `lineLimit`.
+| Evidence | Limit |
+|---|---|
+| Exact unchanged OCR anchors | 0.3 px for quarter-pixel rounding. With solved uncertainty and a page face use `slack + 0.05` up to 0.3 px. |
+| Likely (two OCR anchors, at least one estimated) | Use **Width tolerance**. If `widthRule` fixes both ends of the unchanged bar, the grade becomes Exact and the pen limit applies. |
+| PDF | Use the positive tolerance measured from visible words. |
+| Loose printer spacing without line layout | 0.5 px. |
+| Word grid | Use `widthHow.lineLimit` as supplied, typically 0.135 px at 96 dpi (0.10125 pt). For `loose` (under 60% of clear lines fit), it is already doubled. Add no padding. |
+| One anchor and one detected edge | At most 2 px wider, including at a margin. |
 
-  **When Word saved the PDF on a printer grid**, the reader gives the final
-  limit (`widthHow.lineLimit`), 0.10125 pt or 0.135 px at 96 dpi, and twice that
-  where most open lines of the document do not come back (`widthHow.loose`, which
-  the panel says). Each width
-  is the bar width plus the signed error of the furthest visible letter.
-  The matcher adds no rounding or margin allowance. A tighter user field
-  still wins. Other producers retain their rounding allowance of 0.05 px.
-  A bar whose names were laid so is judged to the pens (`penExact`) even where
-  the refiner's own verdict is not exact because it had to guess what stands
-  beside the name — a second space the black asked for, the rest of a word the
-  bar may hide, a dash that may be set tight or spaced. The reader lays each
-  name every such way (`box.widthHow.readings`; `reads` says by which a name
-  fits where not by the first) and the letters on both sides decide. On a
-  justified line (`widthHow.justified`) the spaces are the line's own, found
-  with the start, and a name's own spaces count as such. The padding a document
-  shows (`seenPadding`) is still taken only from bars whose anchors are exact
-  (`exactAnchors`).
-  With **a pen on one side and the black on the other**, a name may be wider
-  than the bar by 2 px at most, whatever the field says (`INK_OVER_PX`): the
-  bar is measured from that pen to the black's edge, and the black covers the
-  name (on 490 such bars with a known text the right one was at most 0.53 px
-  wider). A side that runs to the margin is the black's like any other.
-  **Letters on one side only** can be as good as two: where the reader's
-  `ocrMeasureWidths` returns `far`, the bar's paragraph gave the line's other end
-  (a justified line is filled up to its edge, a line starts where its paragraph's
-  lines do), each name was laid into that line, and the bar is judged to the pens
-  on both sides (`box.widthHow.far`).
-- **Under** (narrower than the bar): the same, unless an edge is the
-  **detector's** — no reader pen on that side (a line end, a bar bounded by a
-  sibling bar, an edge the ink held against a word a tab stop away, or beside
-  a letter too little of which shows to be sure of it (`reason: 'unproven'`) —
-  `refineInfo.left/right.kind === 'ink'` — or no refiner at all) — in which
-  case the bar ends where the black box ends, and the redactor drew that box
-  with room to spare (4.4 px past *BLEDSOE* on the reference page). Then a
-  name may be narrower by up to 0.4 em, capped at 10 px — or by **the padding
-  this redactor leaves**, where the document shows it (`seenPadding`): on its
-  bars whose two edges are pens, the black's edges against them say how much
-  room was left (sides with a space only; a mark that touches the name is
-  where the redactor stopped). Once six such sides are seen, the padding is
-  the widest of them and a pixel and a half. The redactions in the corpus this
-  was measured on are tight — half a pixel in the median — so a bar at a
-  line's end there is nearly as good as one between two words. A side whose
-  ink reaches the text column's edge runs to the **margin**
-  (`refineInfo.margin`): the name may end anywhere before it, so no narrower
-  name is too narrow. A bar that opens its line may instead have the start the
-  page's lines share for its left edge (`refineInfo.left.kind === 'column'`,
-  from the refiner): that is a pen like any other, and the bar pen-exact if
-  its right edge is one — though for pairing it is still an open side, since
-  the name may have begun on the row above. The chip names what bounds the bar
-  where no pen does (`· ink right`, `· right margin`), and its tooltip says why.
+When `widthRule` is set, the reader returns the bar width plus
+a signed offset. For the Word grid, the offset comes from the most
+displaced visible letter after allowing for outliers. Other rules
+scale the offset to the bar's tolerance. Keep the result even without
+`lineLimit`. Do not add tracking. `widthHow.readings` covers alternate
+spaces, fragments and dashes. `reads` identifies a fit relying on
+one of them. Justification applies inside names too.
 
-**A bar somebody moved or resized** is as wide as they made it. What the refiner
-said was about another rectangle, so the range is the tolerance both ways,
-whatever bounded the bar before: a bar at the margin whose right edge is put in
-place by hand no longer lets every narrower name in.
-
-**A width needs two fixed points**: letters on both sides, a line's start, an end the
-paragraph gives, or an edge somebody set by hand. A bar with one of them, or none, has
-no width that is known (`rmWidthKnown`): the hidden text ends somewhere under the black.
-The panel says *Width unknown* in place of the pixels and gives those as the black's; the
-names under it are *not too wide*, none of them "fits", and none is written on the bar by
-itself (unless letters at its edge are one name's and no other's). The same names are
-listed as before, by the fit range above: too wide for the black is still too wide.
-
-Word can rule out a neighbour even where the refiner saw two edges. If a gap
-is too wide for the line's spaces, `widthOpenSide` identifies the left, right
-or both sides. The panel uses the detected black on those sides, drops the
-exact grade and explains the gap. The name field uses the evidence from its
-own measurement, including when no list is enabled.
-
-Names are listed best first: by **page verdict** when a hypothesis tester
-scored them (below), then a pair reading before a single one, then a fit
-before a near miss, then closeness. In Times many names tie to the font unit
-(`SARAH KELLEN` 15416/2048 em, `JUSTIN NELSON` 15417), so this is a list, not
-a winner: click a name to pin it on the bar (click it again to unpin), or
-press `[` / `]` with the bar selected. On a bar that shows no name the first
-`]` writes the best one, the first `[` the last.
-
-**Near misses.** Names the pen lattice excludes but the pixel tolerance admits
-are not thrown away. With a hypothesis tester present they are scored too, and
-one the page **could not contradict** joins the list (its offset underlined
-with dots; its ℹ card says so) — width ranks, the page decides. That is what
-kept *Richard Barnett* in view while HarfBuzz still formed the `tt` ligature
-that put it 0.51 px short of its pen-exact bar. When the reader lays each
-name into the bar's line (`box.widthRule`), a near miss stays outside the
-fit list. In a sample of 1,643 hidden texts on such bars the page vouched
-for none that missed.
-
-Expand *n near misses* to pin or unpin any of the remaining names, even
-when the pixels contradict the only exact fit. A manual pin leaves the fit
-count, ranking and tolerance unchanged. If the list has no fits, the panel
-shows the near misses directly under *No name fits the pen-exact width*.
-These names appear on the bar only when pinned. Changing Tolerance in the
-Text panel reuses the measured widths, checks newly admitted names against
-the pixels and refreshes the label.
+A shared start or justified end (`far`) can fix the missing side.
+An implausible gap (`widthOpenSide`) replaces that anchor with ink
+and removes exact status. `widthOpen` explains the missing evidence.
+Use the same limit both ways for fixed edges or a manually changed
+refinement. Otherwise a narrower name can leave padding, even
+without a refiner. Allow the greater of the upper tolerance and
+0.4 em padding capped at 10 px. After six exact sides bordering
+spaces or a left column, cap padding again at the largest measured
+ink padding plus 1.5 px. An open margin has no minimum width.
 
 ## Page-pixel verdicts
 
-If `window.ocrTestHypothesis(box, name)` exists (`ocr_tool` defines it over
-tol0's `engine/hypothesis.js`), every name a reading shows on a bar is tested
-after each width recompute and the name carries the verdict: `✓` consistent,
-`✗` contradicted (struck through), `–` no evidence. The label drawn on the bar
-takes the same verdict's colour (`box.labelColor`, a `text_tool` seam the SVG
-text and the pixel view both honour): green when the page vouched for the
-name and ruled out every other that fits, amber when it left no evidence or
-another name still stands beside this one. On scanned pages the best width fit
-appears automatically unless the pixels contradict it, where the bar's width is known
-(*A width needs two fixed points*, above). Recto waits for pixel support and a
-single remaining candidate on a Word grid. The same applies when the page shows
-printer spacing but Recto cannot reproduce the line (`widthLoosePens` without
-a `widthRule`). Width alone can leave one wrong name when the true text is
-missing from the list. Manual selection remains available. On digital pages
-automatic labels are limited to the user's own entries. A bar drawn by hand
-has no refiner's word on its page yet; where the page has text of its own and no
-line of a reader's, it is held to the same. A contradicted
-entry stays in the panel and appears in red if pinned (`isWritten`).
-It is not taken off the list, because the test also contradicts
-right names: 16 of 304 painted bars whose edges showed anything (151 before the
-test learned what a palette and a link do to an edge, 2026-12-22). A label
-the tester has not judged (yet) is grey — the type's own colour is a green
-too close to "vouched" — and without a tester the label keeps the type's
-colour. Every bar's fits are judged first; the near misses of a bar whose names
-were laid into its line, which can change nothing it shows, are judged after all
-of them, and the page stays usable meanwhile.
+`ocrTestHypothesis(box,name)` can check visible pixels after a width
+change. Rank `consistent` ✓ first, untested names and `no-evidence` –
+next, and `contradicted` ✗ last. Within each rank, prefer your own
+names on digital pages, then pairs, fits and smaller offsets. Ties
+remain possible.
+Contradictions stay visible because the test rejected correct names
+on 16 of 304 painted bars with edge evidence.
 
-**Moving or resizing a bar** changes which pixels and neighbouring letters
-the reader sees. The matcher records the page, position and size with each
-measurement and pixel check. It discards late results for the old rectangle
-and checks the new one, including after Undo or Redo. While an edge is being
-dragged, the preview can still compare plain advances with the changing width.
-It drops whole-line offsets and pixel verdicts and measures again on release.
+- **Green** means one candidate has support and all other fits
+  conflict. **Amber** means uncertainty or a tie. Contradicted names
+  are struck through and red when pinned. Pending labels are grey.
+  Without a tester use the normal label colour.
+- Known scan widths may label the best uncontradicted fit. Unknown
+  widths, Word grids and unexplained printer spacing require unique
+  pixel support. Align to the known edge. Digital pages, including
+  manual bars with embedded text alone, automatically label only
+  fitting user entries. A whole typed pair gets priority on both
+  bars. Typing one half gives priority only to that single reading.
+- A near miss fails the fit test but passes the wider tolerance.
+  Only a `consistent` verdict can add it to the fits (dotted offset).
+  With whole-line layout and exact pens (`laidIn`), keep it separate.
+  Including near misses let names 1.3 px off count as fits. Neither
+  of the two misses in 1,643 trials had pixel support.
+- If no entries qualify, the panel still lists available near misses
+  (`loose = true`), even with whole-line layout or no tester. Only a
+  pin can put one of these suggestions on the page. Changing tolerance
+  reuses widths and checks newly admitted names.
 
-The label sits on the edge the
-refiner knows exactly (`box.labelAlign`, the same kind of seam): a name that
-ends at a comma or a word's pen but starts somewhere after a tab stop is drawn
-ending at the bar's right edge. The seam draws the name where the refiner put
-the bar and lets the page bytes outside the bar's body judge it; two
-consistent names are a tie. Without a provider nothing runs. Design and
-limits:
-[../redaction-refiner/pixel-evidence-plan.md](../redaction-refiner/pixel-evidence-plan.md).
+See the [pixel evidence plan](../redaction-refiner/pixel-evidence-plan.md)
+in Recto for the limits of this test.
 
 ## Two bars, one name
 
-A name can be redacted as two bars — its halves a space apart on one row
-(`[Nadia] [Marcinkova]`), or split by a line break (`…, [Nadia]` ending one
-row and `[Marcinkova], …` opening the next). The refiner's verdict on each bar
-tells the cases apart without new geometry:
+Require refinement on both bars. Link same-row bars within 0.75 em
+only when `blocked` shows no intervening word or punctuation.
+Across rows, link an ending bar to a starting bar 0.5–1.8 bar heights
+below. A column start counts as open here because a name can wrap.
 
-- **row** — `refineInfo.blocked` says a sibling bar bounded the neighbour
-  search on that side and no neighbour was found there: nothing but the other
-  bar. The two must be within 0.75 em of each other. A word between them
-  (`[A] and [B]`, `[A], [B]`) keeps them apart.
-- **line** — the last bar of a row (no word and no bar after it) and the first
-  bar of the next row (nothing before it), the next row starting between 0.5
-  and 1.8 bar heights down.
+Split at the space separating given and family names in either order.
+Keep titles, initials and punctuation together. A visible comma
+prevents splitting `{Last}, {First}`. Typed names split at the last
+space. Single names and literal list strings cannot pair.
 
-Linked bars are read as **one entry**, each half within its own bar's fit
-range. The halves are what a format's variant writes before and after the
-space between the given names (first, middle, nickname) and the last name:
-`{First} {LAST}` puts `Sarah` on the first bar and `KELLEN` on the second,
-`{LAST} {First}` the other way round, `{Title} {First} {Last}` `Dr. Gregory`
-and `Bledsoe`, `{First} {M}. {Last}` `Jeffrey E.` and `Epstein` — an
-initial's full stop goes with it. A variant whose names are joined by
-anything else makes no halves — the comma of `{Last}, {First}` would stand on
-the page between the bars — and neither does one with a single name. The
-halves come from the variants of the formats on either bar and every spelling
-either bar asks for, each through its own bar's letter filter, and only from
-an entry both bars' gender filters let through (it is one person); a typed
-name splits at its last space, and a plain-string entry has no halves. The gap between the
-bars is detector ink, not a measured pen, so the halves are never summed
-across it. A **pair reading** shows this bar's half with the other half
-greyed beside it (its ℹ card names the partner bar), the bar notes which bar
-holds the other half, and pinning it labels both bars (unpinning unpins
-both). Each half is judged on its own bar by the hypothesis tester:
-contradicted anywhere is contradicted, consistent on both is consistent,
-otherwise no evidence. A bar without a refiner verdict is never linked.
-Changing the formats, spellings, letter case or filters on either bar
-refreshes the candidate halves on both. Moving or resizing a bar out of
-the pair releases the pair pin and refreshes both labels. So does deleting one
-of the two; the deleted bar keeps its pin, and Undo brings the pair back.
-(`[Bledsoe] [is a]` on the reference page links too — and yields no pair,
-because no person's last name is 22 px wide.)
+Try formats and aliases from either bar. Apply both gender filters
+and each half's letter filter. Measure each half separately because
+the gap between bars is unmeasured. A contradiction on either half
+marks the pair `contradicted` but leaves it in the list. Support needs
+two `consistent` verdicts. Other combinations give `no-evidence` unless
+both halves are untested.
 
-## The panel
+The partner appears grey beside each half. Pin or release both
+together. Settings changes refresh both. Moving out of range or
+deleting a partner releases the pair. Undo can restore it.
 
-The *Name matching* panel, top to bottom:
+## Where it is developed
 
-- **The selected bar** — its width (the tooltip names the face it was measured
-  in), the tolerance chip, a letter-case chip while the Text panel's Letter case is
-  set, then the names that fit, best first: verdict, the name as the bar
-  writes it (in the bar's face) with an ℹ behind it, its offset against the
-  bar in px, a pin on the pinned one, and the hide button. Twelve show, then
-  *Show all*; near misses fold away. With no bar selected it says to select
-  one.
-- **How this width is found** (`rmHowHtml`, under the bar's head; open, and it
-  stays as it is left) — a grade and the reasons, so nobody takes an
-  estimate for a measurement:
-  - the **grade** (`rmGrade`): *Exact* — both edges worked out from letters;
-    *Likely* — both from letters, one resting on a guess (a second space, the
-    rest of a word, a word the bar partly covers), so the Tolerance field
-    applies; *Width unknown* — only one edge comes from letters, the other is the
-    bar's own black (`side`), or no letters beside the bar place it at all
-    (`bound`); *Estimated* — the edges are the
-    raster's (no refiner verdict, or the bar was moved by hand); *Not measured*
-    — no name could be measured, and why;
-  - a **picture**: the neighbouring words as read, the bar between them, and
-    each edge coloured by where it comes from — green a letter's, amber the
-    black's, red open (the text column's edge, or not worked out);
-  - **Left edge / Right edge** in words (`rmEdgeText`): at a side without letters
-    what the paragraph says about it (blue in the picture), or why it says nothing
-    (`box.widthOpen`: not known to be Word's, not justified, the last line, a black that
-    ends before the line's edge, letters behind a tab, too few
-    lines to rely on, a line that does not come back); the word or mark and how
-    many spaces, the lines whose start a bar that opens its line shares, the tab
-    that makes an edge the black's, the other bar beside it, the part of a word
-    the refiner took the neighbour for;
-  - **Names** (`rmMeasureText`): laid into the line by the page's rule (named),
-    with what was tried beside each name and whether the line is justified — or
-    widths added up from the page's own letters and why the line could not be
-    used (among the reasons, said in so many words: the page's letters stand up
-    to a quarter pixel off the font's own widths, as where a printer's grid has
-    moved them, and the line does not come back by a printer's rule either —
-    `box.widthLoosePens`, the reader's `loosePens`) — or widths from the font file and why the page's letters could not;
-  - **Fits** (`rmRangeText`): how much wider and how much narrower a name may be.
-- **With no bar selected**, what kind of document is open and what that means for
-  its bars (`rmDocumentText`, from the reader's `ocrDocumentType`): an e-mail's
-  header sets the formats, a justified paragraph of a Word document gives a bar at a
-  line's end its second point, a typewriter's bar only counts letters. Then the
-  document's bars by grade (`rmOverviewHtml`):
-  how many of each and a button per bar that goes to its page and
-  selects it, with what the list leaves of it: `p3 · 52 fit` by width, or `p3 · 1 of 52`
-  where the letters at its edge rule the others out, `p3 · open` where the width is
-  unknown — where widths cannot be found is seen before any name is tried.
-- **The name field** — measures what is typed against the selected bar as you
-  type (`140.92 px −0.81 too narrow`); Enter (or *Add*) adds it to Your names,
-  Shift+Enter starts another line, and a pasted list adds every name.
-- **Format** (collapsed; its summary lists the formats on) — the selected
-  bar's formats and how many names they make, or the defaults for new bars;
-  one opens in the pill editor.
-- **Filter** (collapsed; selected bar only) — starts with / ends with, and
-  gender.
-- **Names** (collapsed; its summary says which lists are on and how many
-  entries) — the lists' switches and counts (under a list of people, how many
-  record a gender, a middle name, an e-mail address), Your names, the hidden.
+Edit `web/plugins/redaction_matching/`, `tests/plugins/redaction_matching/`
+and `guide/plugins/redaction-matching/` in the separate `redaction-matching`
+repository. Recto holds copies at the same paths. Run `npm run serve`,
+`npm test` and `npm run smoke` there to test the local plugin in Recto.
+`npm run sync:recto` updates the copies and checks for edits in Recto first.
 
-**The ℹ card.** The ℹ behind a fitting name (or a near miss) holds
-everything about it. First how it fits: its width and offset against the bar,
-the page's verdict, why a near miss is kept, and for a pair the whole name and
-which bar holds the other half. Then who it is: every entry that writes it (three, then how many more; a pair
-reading's one person), as its list records it — the full name (title, first,
-middle, last, suffix), its other spellings and nickname, *Woman* or *Man*
-where the list records a gender, the list, its e-mail addresses, its note,
-its address-book page (a link to that page of the book) and a link to its
-Wikipedia section (both open a new tab). An
-address the list has cut off at the page's edge is shown marked *cut off*.
-Hovering the ℹ opens the card, which stays while the pointer is on it so its
-links can be followed. A click on the ℹ (a tap, Enter) pins it until Escape,
-a click elsewhere or another click on the ℹ; from the keyboard the focus moves
-into it, and Escape gives it back to the ℹ. The card hangs in the panel
-(`#rm-info-card`, outside the scrolling body), under its ℹ or — with more room
-there — above it, follows its name when the list is drawn again and closes
-when the name is gone, the body scrolls it out of view, or the panel hides.
-The row itself has no tooltip.
+### Add a list
 
-The panel is as wide as its left edge is dragged (double-click for the
-default); on a screen under 769 px it is a sheet docked at the bottom, as tall
-as its top edge is dragged, with a close button.
+Register a JSON array in `NAME_LISTS` in `api.js`. Literal strings
+bypass formats. For people use `first` and `last` arrays with primary
+spelling first. Businesses use a surname alone.
 
-It shares the right side with the host's other side panels — Recto's Text
-panel, another plugin's — **one at a time**: shown, it emits `sidepanel:shown`
-`{ id }` on the bus and hides when another panel's arrives (the host's
-convention; `data-side-panel` marks the panels), so its tool (`#toggle-tools`)
-switches the right side to it and the Text panel's ¶ tool switches it away.
-Whether it is shown is kept in this browser (localStorage
-`recto.nameMatching.open`), applied at load — before a later plugin's panel
-decides whether to show itself; the first time it is shown. Its size is not
-kept.
+```json
+{ "first": ["Edward", "Jay"], "middle": null, "last": ["Epstein"], "prefix": null,
+  "nickname": null, "suffix": null, "gender": null, "email": [],
+  "links": { "adress-book": "p17", "wiki": "EdwardEpstein" } }
+```
 
-A bar pressed on the page shows the panel with its names, from whichever panel was
-open. On the release: opened on the press, the panel would move the page under the
-pointer and the bar would be dragged along. For the same reason a bar partly out of
-view is scrolled to on the release, and one that was dragged stays where it was put.
-A bar chosen in another panel's list leaves that panel in place, and with a tool in
-hand the press is the tool's.
+Keep optional fields empty unless supported by the source.
+`middle` accepts one or more spellings. `prefix`, `suffix` and
+`nickname` take one value each. Record gender only from a clear
+individual title, never a couple. Recognize `f`, `female`, `woman`,
+`m`, `male` and `man`. Record a middle initial from alternate spellings.
+Show incomplete addresses as cut off but exclude them from patterns
+because truncated widths mislead. Skip section headings in `note`.
+
+Use the existing `adress-book` spelling for page references and
+`wiki` for section anchors (empty uses the first surname).
+Other HTTP(S) values become links. Display other content as text
+to prevent markup injection.
 
 ## How it attaches
 
-- `web/plugins/redaction_matching/plugin.json` declares the toolbar toggle
-  (`toolbar_button.html`, `#toggle-tools`), the right panel
-  (`sidebar_tools.html`, `#tools-sidebar` — `text_tool` keeps a bar selected
-  while it is clicked), `styles.css` (scoped to the panel), and `api.js` as a
-  `scripts_before_viewer` entry — one classic script, as Recto's page test
-  holds its script list to the recorded one. The lists are fetched by
-  `api.js` through `assetURL`.
-- Reads `utbState.boxes` (text_tool) and writes `box.text` / `box.labelText`,
-  `box.labelColor`, `box.labelAlign`, `box.widths`, `box.widthFace`, `box.widthRule`,
-  `box.widthError`, `box.shapedFace`, `box.unshaped`, `box.verdicts`,
-  `box.widthHow`, `box.widthLoosePens`, `box.widthOpen`, `box.widthOpenSide`, `box.widthPitch`,
-  `box.matchPick`, `box.nameSettings`, `box.candidates`.
-- Listens to **`redaction:refined`** (remnant letters → letter filter) and
-  **`document:opening`**: a measurement or scoring still running for the old
-  document's bars stops, and nothing of it is written or drawn (its labelled
-  bar used to land on the next document's page 1). A bar no longer in
-  `utbState` is never labelled.
-- Listens to **`document:source`** (what laid the document's lines): the overview
-  is drawn again.
-- Records what the panel changes on a bar with **`utbUndo.capture`** /
-  **`utbUndo.commit`**, and listens to **`utbUndo.onChange`**, when available: to
-  catch drags that move a bar or a whole line without calling
-  `updateAllMatchesView`, and to draw the Format and Filter sections again when a
-  step put other settings on the bar.
-- Reads **`box.refineInfo`** (`exact`, `left` / `right`, `blocked`) when a
-  refiner wrote it; without one every bar is a raster bar with detector edges.
-- Calls **`window.pdfMeasureWidths`**, **`window.ocrTestHypothesis`**, **`window.ocrMeasureWidths`** and
-  **`window.ocrDocumentType`** when defined; **`Shaping.widths`**, **`getNaturalSpaceWidth`**,
-  **`renderBox`**, **`GEO`**, **`selectBoxInSVG`** / **`syncToolbarToBox`**
-  through guards.
-- Globals Recto calls by name: `createNewRedaction` (text_tool's Add Box tool),
+Keep `api.js` as one classic script. It loads before the viewer,
+fetches lists via `assetURL` and uses `utbState.boxes`. Guard
+optional providers. `state.namesData`
+and `customCandidates` supply vocabulary. `state.candidates` supplies
+default readings. Without refinement use raster bounds.
+
+- `sidepanel:shown` switches panels. `document:source` refreshes
+  the overview. `redaction:refined` updates automatic letter filters.
+  Cancel old requests on `document:opening` and ignore removed boxes.
+- Check page, position and size before accepting results. While
+  dragging keep only plain advances. Recompute layout and pixels
+  on release, undo and redo.
+- Use `utbUndo.capture/commit` for settings or pins alone so undo
+  retains newer geometry. Group typing per field, cycling and each
+  bulk application. Keep separate measurement timers by bar and
+  defaults. Undo restores existing bars after Apply to all and leaves
+  future defaults intact. Lists, defaults and hidden names stay
+  outside undo. Refresh on `utbUndo.onChange`.
+
+- Globals Recto calls by name: `createNewRedaction` (Add Box in `text_tool`),
   `calculateWidthsForRedaction`, `calculateAllWidths`, `selectRedaction`,
   `updateAllMatchesView`, `renderCandidates`, `syncNameSettingsUI`. Others it
   exposes: `getBoxMatchInfo`, `getBoxMatches`, `fitRange`,
@@ -725,57 +359,9 @@ hand the press is the tool's.
 
 ## Tests
 
-`node --test "tests/**/*.test.mjs"` runs four suites in
-`tests/plugins/redaction_matching/`.
-
-- `page.test.mjs` — on the generated page: the panel's controls, and what
-  `api.js` must (and must not) contain. Skipped when the plugin is not
-  installed.
-- `matching.test.mjs` — the matcher under Node with the viewer's globals
-  stubbed (also runnable on its own:
-  `node tests/plugins/redaction_matching/matching.test.mjs`): the fit ranges
-  (pixel tolerance, the pen lattice, the detector padding), the loose
-  fallback, the near-miss rescue, verdict ranking, the letter filter, the
-  two-bar readings (row and line links, one entry across both, settings and
-  formats shaping the halves, pinning both bars, halves judged separately, a
-  middle initial's and a choice's halves, both bars' gender filters), the
-  formats (parts old and new, case, missing names, optional groups, choices,
-  escapes and errors, the pills writing a pattern back as it was, what each
-  pill action does to the tree, the default format against the old *Full
-  name* on `names.json`), the lists (entries' new fields, a middle name not
-  written twice, `names.json` filled only where it says so, every
-  address-book link a page and every Wikipedia link a section of the list),
-  the gender filter, and the ℹ card (cut-off addresses kept out of the
-  formats, an entry's full name, other spellings and links, how a reading fits, every entry behind a name, a pair's one person, a list's text
-  never markup).
-- `undo.test.mjs` runs the plugin on Recto's own `undo.js` and box model: a
-  format, a filter and a pin set after a drag are steps of their own, a pair is
-  pinned and unpinned as one, and the panel edits what Undo put on the bar.
-- `widths.test.mjs` compares tabled glyphs and advances with HarfBuzz for
-  both local name lists in every installed face. Recto supplies the fonts
-  and shaper in both checkouts.
-
-The browser harness runs `smoke.mjs` separately. On the startup document
-it checks bar selection (a click leaves the bar exactly where it was; one half
-out of view, dragged, follows the pointer and not the page), the space in a bold
-line against HarfBuzz,
-pinning a folded near miss, dragging a part to a caret and editing a
-separator through an empty field. Run just that document
-with `npm run smoke -- --only startup` in the plugin repository or
-`node tests/smoke/smoke.mjs --only startup` in Recto.
-
-## Dependencies
-
-```
-redaction_matching ──utbState / renderBox / Shaping / getNaturalSpaceWidth──> text_tool ──> core (web/core/)
-                   ──utbUndo (optional)────────────────────────────────────> text_tool
-                   ──GEO, state, els, PDFHooks, assetURL───────────────────> core
-                   ──'redaction:refined', box.refineInfo (optional)────────> a refiner
-                   ──ocrTestHypothesis, ocrMeasureWidths, ocrDocumentType─> a reader (ocr_tool, optional)
-                   ──pdfMeasureWidths (optional)──────────────────────────> vector_redactions
-```
-
-Removing it: delete `web/plugins/redaction_matching/`,
-`tests/plugins/redaction_matching/` and this docs folder, and drop its row
-from [`../README.md`](../README.md). On the next reload the build does not
-find it, and no name-matching panel remains in the page.
+Run `npm test` for page controls, matching, undo and widths. Compare
+both local lists in every installed face against Recto's HarfBuzz.
+Run `npm run smoke -- --only startup` to check click versus drag,
+bold spacing, near-miss pins and pill editing. Recto supplies fonts
+and shaping. For removal, drop the plugin, tests, guide and host
+index entry. The build discovers removal on reload.

@@ -1,25 +1,13 @@
-// sync-recto.mjs — push this plugin into Recto. This repository is the one
-// place the plugin is developed; Recto holds verbatim copies of the folders
-// below and never edits them — the direction tol0's engine sync has, for the
-// same reason: what Recto runs is what was tested here.
+// Copy the three folders in FOLDERS to Recto, including executable bits.
+// Remove files unique to the destination. Skip dotfiles and *~ backups.
 //
-//   node tools/sync-recto.mjs            sync into ../Recto (or RECTO=<path>, or --recto <path>)
-//   node tools/sync-recto.mjs --check    report what differs, write nothing; exit 1 if anything does
-//   node tools/sync-recto.mjs --force    also overwrite copies that were changed in Recto
+// node tools/sync-recto.mjs [--recto <path>]     defaults to RECTO or ../Recto
+//   --check   Report differences without writing. Exit 1 if any exist.
+//   --force   Overwrite unfamiliar destination files.
 //
-// The folders, at the same path in both repositories:
-//   web/plugins/redaction_matching/      the plugin
-//   tests/plugins/redaction_matching/    its suites (Recto's node --test runs them too)
-//   guide/plugins/redaction-matching/    its docs
-// Copy new and changed files, including executable bits. Remove files only
-// Recto has in these folders. Leave out dotfiles and editor backups (*~).
-//
-// THE GUARD. A sync overwrites Recto's copy, so it first checks that the copy
-// came from here: a version this repository's git knows (committed or staged),
-// or the one this checkout synced last (.recto-sync.json, local, not
-// committed). Anything else was edited in Recto, and copying over it would
-// throw that work away without a word — so the sync names those files and
-// stops, having written nothing. Bring the edit over here, or --force.
+// Plan all changes before writing. Stop if a file to replace or remove
+// matches neither a local Git object nor the last sync recorded for
+// this destination in .recto-sync.json. Review those files first.
 
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';

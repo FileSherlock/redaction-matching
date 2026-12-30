@@ -1,13 +1,8 @@
-// smoke.mjs — Recto's browser smoke test (<Recto>/tests/smoke/smoke.mjs) with
-// this repository's plugin in place of Recto's copy: every golden document
-// uploaded through the real file input, every toolbar toggle clicked, and any
-// console error, page error or failed request fails it. Needs Chrome and
-// puppeteer-core (Recto borrows ../tol0/node_modules); a minute or two.
+// Run Recto's browser tests with this plugin and its local smoke steps.
+// Chrome and puppeteer-core from ../tol0 are required. The harness checks
+// file selection, toolbar toggles, failed requests and browser errors.
 //
-//   node tools/smoke.mjs [--only <golden name>] [--chrome <exe>] [--recto <path>]
-//
-// Recto follows the web/plugins/<name> overlay to this checkout's
-// tests/plugins/<name>/smoke.mjs, so local steps run before sync.
+// node tools/smoke.mjs [--only <golden name>] [--chrome <exe>] [--recto <path>]
 
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';

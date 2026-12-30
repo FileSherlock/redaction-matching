@@ -1,7 +1,5 @@
-// What somebody does to a bar in the panel, on Recto's own undo stack: the
-// host's undo.js and box model with this checkout's api.js, under Node.
-//
-//   node --test tests/plugins/redaction_matching/undo.test.mjs
+// Use Recto's box model and undo stack with the local api.js under Node.
+// Run node --test tests/plugins/redaction_matching/undo.test.mjs.
 
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

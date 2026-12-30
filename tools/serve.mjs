@@ -1,12 +1,6 @@
-// serve.mjs — Recto's dev server with this repository's plugin in place of
-// Recto's copy (<Recto>/tools/serve.mjs --plugin): the site's own page — the
-// same toolbar, viewer, panels and other plugins — running this working
-// copy's code. Edit here, reload there. Nothing is written into Recto.
-//
-//   node tools/serve.mjs [port] [--no-isolate] [--recto <path>]    default 5051 → http://localhost:5051
-//
-// 5051 so it can run beside Recto's own server (5000, or 5050 from its
-// .claude/launch.json).
+// Serve the local plugin inside Recto without copying files.
+// Run node tools/serve.mjs [port] [--no-isolate] [--recto <path>].
+// The default port 5051 lets both development servers run together.
 
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';

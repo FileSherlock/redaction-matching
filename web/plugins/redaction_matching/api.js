@@ -1,58 +1,35 @@
-/* redaction_matching — candidate names against redaction bars, by measured
-   width in the bar's own face.
+/* Compare candidate widths with existing redaction boxes. This script
+   controls the labels, filters, formats and Name matching panel.
+   See guide/plugins/redaction-matching/README.md for the matching rules.
 
-   Which names fit a bar, the reading each bar is labelled with, and the panel
-   that lists the selected bar's fits and holds its formats (the pill editor),
-   its filter and the name lists. What fits and why: guide/plugins/redaction-matching/README.md.
+   The core and panel markup are ready before the viewer loads. Check
+   other plugins at call time. Recto calls these global functions by name.
+   Keep their signatures and prefix new panel globals with rm.
 
-   A `scripts_before_viewer` entry: it runs after the core (state.js defines
-   `state` and `els`) and before pdf-viewer.js, with the panel's markup
-   already parsed — so at load it sees only the core and its own markup, and
-   every other plugin is reached at call time, behind a guard. No IIFE: its
-   top-level functions are globals, and Recto calls some of them by name
-   (createNewRedaction, calculateWidthsForRedaction, calculateAllWidths,
-   selectRedaction, updateAllMatchesView, renderCandidates,
-   syncNameSettingsUI): keep those names and signatures. Every other plugin's
-   globals share the page, hence the distinctive names (`rm…` for the panel). */
+   createNewRedaction, calculateWidthsForRedaction, calculateAllWidths,
+   selectRedaction, updateAllMatchesView, renderCandidates, syncNameSettingsUI */
 
-// ── Name lists ──────────────────────────────────────────────
+// Name lists apply to the whole document. Add a JSON file here and
+// register it below. The on flag selects the initial lists. assetURL
+// includes the file hash. Users can also type or paste names.
 //
-// A shipped list is a JSON file in this folder, fetched through assetURL (its
-// URL carries the file's hash). It holds entries { first: [...], middle,
-// last: [...], prefix, suffix, nickname, gender, email: [...], note, links }
-// — names.json's shape: a person's first spelling is their own, the others
-// are aliases; `middle` is a middle name or initial, `gender` 'f' or 'm',
-// `email` their addresses, `links` where the entry was read and where to read
-// more (nameEntryLinks), each null or empty where the list does not know it
-// — or plain strings, which every format writes as they stand (an e-mail
-// address). Adding a list is a file and a line here; `on` is whether bars
-// are matched against it from the start. The lists are the whole document's;
-// Your names are typed or pasted.
+// Objects follow names.json. The first spelling is primary, the rest
+// are aliases. Fields may be empty. Keep plain strings unchanged in
+// every format, for example when a list contains email addresses.
 const NAME_LISTS = [
   { id: 'people',     label: 'People',     file: 'names.json',               on: true },
   { id: 'businesses', label: 'Businesses', file: 'contacts-businesses.json', on: false },
 ];
 const YOUR_NAMES = 'yours';
 
-// ── Formats ─────────────────────────────────────────────────
+// Format tokens control spelling and case. {Last} keeps the original,
+// {LAST} uses capitals and {F} gives the first initial. Skip a missing
+// first or last name with its separator. Never emit a lone initial for
+// a single name. Other missing required parts suppress the variant.
 //
-// How a bar writes a name: a pattern of the name's parts and the characters
-// between them — `{First} {Last}`, `{LAST}, {First}`, `{F}. {Last}`,
-// `{first}.{last}`. A part is written the way it comes out: {LAST} in
-// capitals, {last} in lowercase, {Last} as the list spells it; {F}, {M} and
-// {L} are the initials. A part only some entries have — {Middle}, {Title},
-// {Suffix}, {Nick}, an e-mail address, {Mr} for a man or {Ms} for a woman —
-// writes nothing for an entry without it, and so neither does the format. A
-// missing first or last name drops out with the characters before it, so an
-// entry with one name — a business, "Abby" — reads the same under every
-// format (though never as a lone initial).
-//
-// Two signs make one pattern several: [ … ] is optional — names are made
-// with it and without it, `{First}[ {M}.] {Last}` — and {A|B} is either part,
-// each with text of its own: `{First|F.} {Last}`, `{Mr|Ms}. {Last}`. A \
-// writes the sign after it as it stands. A bar can have several formats on;
-// its names are all of theirs. Each bar has its own; with no bar selected the
-// panel edits the formats a new bar starts with.
+// Expand [ … ] with and without its contents. Try each alternative
+// in {First|F.}. A backslash escapes the next character. Combine the
+// outputs of all enabled formats for this bar.
 
 // Every part: the word it is written with (in braces, in any case), what it
 // writes for one spelling of an entry, and how the editor offers it. `own`:
@@ -520,16 +497,10 @@ function nameTreeAdd(tree, key, at = null) {
   return own && tree.some((x, j) => j !== i && x.t !== 'text') ? nameTreeWrap(tree, [i]) : [i];
 }
 
-// ── Name settings: one set per bar ──────────────────────────
-// A bar's settings (box.nameSettings) — its formats, whether every spelling
-// counts, and its filter — start as a copy of the template
-// (state.nameSettings), which the panel edits while no bar is selected.
-//
-// What stands beside a bar says what it hides: between < and > stands an
-// address, in quotes a display name, after "Mr." a last name. So a bar whose
-// place is known starts with the formats of that place (settings.field, see
-// barField) instead of the template's — until somebody sets a format, on that
-// bar or on the template: from then on formats are as set (settings.own).
+// Copy state.nameSettings into each bar. With no selection, the panel
+// edits the template. Use context (settings.field) to choose formats
+// until the user overrides them (settings.own) on the bar or template.
+// For example, angle brackets often surround an address.
 
 function defaultNameSettings() {
   return {
@@ -573,19 +544,17 @@ function ensureBoxNameSettings(box) {
   return completeNameSettings(box.nameSettings);
 }
 
-// ── The place a bar stands in ───────────────────────────────
-// The formats of a place, the usual one first; the last ones are listed and
-// off. Counted on the open text of 15,000 documents of the archive (2026-12-22):
-//   between < and >       89 % an address, 8 % a user name alone
-//   in quotes, after To:  First Last 21 %, an address 9 %, Last, First 7 %
-//   in quotes, From, where To is "a@b" <a@b>:  an address 4 of 16, a name 5;
-//                         where To is "a name" <a@b>:  an address 0 of 101
-//   To: … up to < or [    First Last 73 %, Last, First under 2 %
-//   To: … to the end, ;   First Last 46 %, Last, First 12 %
-//   after Mr., Ms., Dr.   93 % one word, 6 % First Last
-//   after Dear, Hi        69 % one word, 4 % First Last
-//   in a line whose other words are all capitals:  FIRST LAST 12 of 24,
-//                         First Last 10, First LAST 2
+// Context sets initial formats, most common first. Later choices start
+// disabled. Counts below use visible text in 15,000 documents (2026-12-22).
+//   <…>                    89% address, 8% username only
+//   quoted after To        21% First Last, 9% address, 7% Last, First
+//   quoted From            address 4/16, name 5/16 when To quotes an address
+//                          address 0/101 when To quotes a name
+//   To before < or [       73% First Last, under 2% Last, First
+//   To before end or ;     46% First Last, 12% Last, First
+//   after Mr., Ms., Dr.    93% one word, 6% First Last
+//   after Dear or Hi       69% one word, 4% First Last
+//   capitals elsewhere     12/24 FIRST LAST, 10 First Last, 2 First LAST
 const NAME_FIELDS = {
   address: { label: 'an e-mail address', why: 'it stands where an address does', on: ['{Email}'], off: ['{User}'] },
   quoted: { label: 'a display name', why: 'it stands in quotes in an e-mail\'s header', on: ['{First} {Last}', '{Last}, {First}[ {M}.]'], off: ['{Email}', '{First} {M}. {Last}'] },
@@ -673,11 +642,9 @@ function rmVisibleRuns(span, bars) {
   return runs;
 }
 
-// The text is read again only when something the answer comes from is another: a
-// list, a line or where it stands, or any bar, since moving one changes which
-// letters show. (Every bar measured on its own asks, and a reader that learned
-// something about a page has each of its bars measured so: reading a report of
-// 340 pages took 0.1 s each time.)
+// Reuse the document text across bar measurements. Invalidate it when
+// a list, a line, a position or any bar changes. Moving one bar can
+// reveal letters that affect another. A 340-page scan took 0.1 s per call.
 let _surnames = { from: [], says: null };
 function surnameHabit() {
   const from = state.nameLists.map(l => (l.on ? l.entries : null));
@@ -1307,25 +1274,14 @@ async function calculateAllWidths() {
 const JUSTIFY_SPACE_TOL_FRAC = 0.12;
 const JUSTIFY_SPACE_TOL_FLOOR_PX = 0.5;
 
-// The inter-word space of the bar's line, settled once. The font's natural
-// space advance (HarfBuzz) is the truth for a line that is not justified —
-// exact, where the page's measured spaces carry rounding and coverage noise —
-// and justification only ever stretches spaces above it. So: drop measured
-// spaces clearly below natural (a space half under the bar reads small: the
-// lone 2.7 among ~4.0s), and look at the median of the rest — around natural
-// the line is not justified and takes the exact advance; clearly above, it
-// is justified and takes the measured median. The natural advance is taken
-// at the line's own face and size (from its embedded spans), so a size
-// mismatch cannot skew the comparison.
+// Compare gaps with the natural space of the line's font and size.
+// Discard gaps clearly below it. A bar can obscure part of a space.
+// Use the natural advance unless the remaining median shows stretching.
 //
-// It is settled again when the bar's face, size or line changes (a space set
-// here for a 12 pt regular bar stayed after the bar became 14 pt bold); a
-// space the user set by hand stays. And the space between a name's words is
-// the bar's face's: a bold bar on a regular line takes the bold face's own
-// advance, plus whatever justification added to the line's (Verdana's bold
-// space is 5.469 px where the regular is 5.625). And a bar somebody put back to
-// the font's own space (the Text panel's "Font's") after it was settled keeps
-// that: it was settled again at once, and the box could not be ticked.
+// Apply only the extra justification to the bar's own space. In Verdana
+// a bold space is 5.469 px and a regular one is 5.625 px. Recompute for
+// a new face, size or line. Preserve manual widths and an explicit reset
+// to the font's own spacing.
 const _settledSpace = new WeakMap();   // bar → { key, w, font }: the space this plugin set, for what, and whether the font's was chosen since
 const spaceKey = box => `${box.lineId}|${box.fontFamily}|${!!box.bold}|${!!box.italic}|${box.sizePt}|${!!box.kerning}`;
 // `stale`: the caller's "this measurement is no longer wanted" — another
@@ -1383,31 +1339,21 @@ async function settleSpaceWidth(box, stale = () => !rmLive(box)) {
   if (typeof syncToolbarToBox === 'function' && utbState.selectedId === box.id) syncToolbarToBox(box);
 }
 
-// Names are measured by HarfBuzz (text_tool's Shaping.widths) in the bar's
-// face, size and style, in image px like box.w — the deterministic shaper
-// text_tool draws with (the browser's getBBox() reports fallback-font
-// metrics until the page font has laid out). Without ligatures: a producer
-// that set none (Word, by default) laid "Groff" at f + f, and HarfBuzz's
-// ff / tt ligatures would put such a name half a pixel short of its bar.
-// Then, where a reader has read the row, the optional ocrMeasureWidths lays
-// the names out in the face that drew the page, and its widths win. A name
-// its glyph set cannot draw keeps the HarfBuzz width only when the reader
-// measures plain advances. A name gets no width
-// rather than a wrong one: the shaper's 0 for a name it could not measure
-// fitted every bar narrower than the redactor's padding (a 5.5 px bar fitted
-// all 2,885 names), and a font that failed to load said "No name fits" on
-// every bar. The shaper says which face measured (`shaped`: a substitute
-// when the bar's family or style is not installed — Garamond measured in
-// Times New Roman said nothing) and which characters it has no glyph for: a
-// name it cannot draw gets no width ("王小明" in Times "fitted" at the
-// placeholder's 37.34 px). → { widths, face, rule, how, error, shaped, unshaped }
-// `rule`: where the reader did not measure a width at all but laid each name
-// into the bar's line, by the rule the page was laid with — a width it gives
-// is then the bar's own and how far the name is from fitting.
-// Before either: a bar whose edges and letters the PDF itself gives
-// (window.pdfMeasureWidths(box, strings) → { widths, face, lacking } or null).
-// Its widths are the font's own in the file; a name with a letter that font
-// lacks gets none, and no other font is asked.
+// Return { widths, face, rule, how, error, shaped, unshaped } in the
+// same pixel coordinates as box.w. Keep missing widths distinct from
+// zero. Zero would let unmeasurable names fit narrow padded bars.
+//
+// If `pdfMeasureWidths` returns a result, use only that font. A single
+// missing glyph leaves the whole name without a width. Do not skip the
+// character or try another font. Either could produce a false fit.
+//
+// Otherwise use `Shaping.widths` in the bar's style without ligatures.
+// Browser `getBBox` can measure a fallback face while loading. Report
+// substitutions and discard widths that include missing glyphs.
+//
+// `ocrMeasureWidths` can override HarfBuzz with the page's own metrics.
+// Keep a HarfBuzz fallback only for plain advances. With a layout rule,
+// each result is the bar width plus the signed error in the line.
 const RM_SHAPE_BATCH = 1500;   // names per shaping call: a task of ~40 ms where every name has to be shaped
 async function measureNames(box, strings) {
   const widths = {};
@@ -1632,28 +1578,18 @@ function rmMeasureSoon(id) {
 
 // ── Matches: which names fit a bar ──────────────────────────
 
-// When a refiner has rebuilt the bar from the reader's OCR pens on both
-// sides, its width is exact to mupdf's ¼-px pen lattice — a pen cannot land
-// anywhere else — so a name either fits to a quarter pixel or it does not.
-// Two ⅛-px snaps of slack. The pixel tolerance field is for bars whose
-// edges are only as good as a raster (guide/plugins/redaction-refiner/
-// pixel-evidence-plan.md §0). On the reference page this turns 62 names
-// within 3 px into the 5 that tie to the font unit.
+// Two OCR anchors each round by up to ⅛ px on MuPDF's quarter-pixel
+// grid. Tightening the limit reduced 62 fits within 3 px to five on
+// the reference page. See pixel-evidence-plan.md §0 in the refiner guide.
 const PEN_TOL_PX = 0.3;
-// A refiner that solved both anchors from the neighbours' whole words says
-// what they leave open (refineInfo.slack): often a twentieth of a pixel, a
-// quarter between two lone marks. A name measured in the page's own face, as
-// its producer laid it, is exact, so that slack is the tolerance, and a little
-// for rounding: on 842 pen-exact bars with a known text (recto-eval bars.mjs)
-// 99.0 % of the right texts stay within it, 99.2 % within ±0.3 px, and the
-// limit is ±0.14 px on average.
-// Where the reader laid each name into the bar's line (box.widthRule: the
-// rule the page's producer laid its lines by), the name fits when one start
-// puts every letter on both sides on its pen: on 4,011 such bars with a known
-// text 99.3 % of the right texts fit with no allowance at all (95.6 % as
-// widths against the anchors), 99.8 % with this one. A smaller allowance was
-// tried and is not worth it: at 0.03 px as many other names fit (1.817 %
-// against 1.819 %), and three right ones in 774 are lost.
+// Use the remaining uncertainty of both word anchors plus rounding.
+// On 842 bars this averaged ±0.14 px and retained 99.0% of known texts
+// (99.2% at ±0.3 px).
+//
+// With a line rule, compare the visible pen positions on both sides.
+// Of 4,011 known texts, 95.6% fit by width alone, 99.3% by layout alone
+// and 99.8% with the allowance. Reducing it to 0.03 px lost three correct
+// matches in 774 for little change in other fits (1.817% vs 1.819%).
 const PEN_ROUNDING_PX = 0.05;
 // Where a printer's grid moved the page's letters and the line could not be
 // laid the printer's way (box.widthLoosePens), a text's plain width is itself
@@ -1687,26 +1623,20 @@ function exactAnchors(box) {
   const i = box.refineInfo;
   return !!(i && i.exact && !box.widthOpenSide && i.x === box.x && i.w === box.w);
 }
-/** Is the bar judged to the pens? Where its anchors are exact — and where a
- *  reader laid each name into the bar's line (box.widthRule): then what the
- *  refiner had to guess, a second space or the rest of a word, was asked of
- *  every name by laying it both ways, and the letters on both sides say
- *  whether it fits. A bar with letters on one side only is, too, where its
- *  paragraph gave the line's other end (box.widthHow.far): the hidden text
- *  starts where the paragraph's lines start, or fills a justified line up to
- *  its edge, and the letters that are there say with which text it does. */
+/** Use pen positions when the original anchors are exact or the line
+ *  layout fixes both sides of an unchanged bar. The layout can try several
+ *  spacings and word fragments. If letters appear on one side only, far
+ *  can supply the common line start or the end of a justified line. */
 function penExact(box) {
   const i = box.refineInfo;
   const pen = side => box.widthHow?.far === side || (rmAnchor(box, side) && !i[side].partial);
   return exactAnchors(box) || !!(i && box.widthRule && pen('left') && pen('right') && i.x === box.x && i.w === box.w);
 }
 
-/** What a pen-exact bar leaves a name: its anchors' slack when both were
- *  solved and the page's own face measured the names, else the lattice's.
- *  Half a pixel where a printer's grid moved the letters and nothing more is known.
- *  Where the names were laid into the line and the anchors have no slack to
- *  tell (a page a word processor printed), a name's width already says by how
- *  much it misses, and only the rounding is left. */
+/** Prefer the line limit or the tolerance from the PDF. For a matching
+ *  face, add the rounding allowance to the anchors' uncertainty, up to
+ *  the grid limit. Allow half a pixel for loose printer positions when
+ *  there is no line layout. */
 function penTolerance(box) {
   if (box.widthRule && box.widthHow?.lineLimit != null) return box.widthHow.lineLimit;
   if (box.refineInfo?.source === 'pdf' && box.refineInfo.tolerance > 0) return box.refineInfo.tolerance;   // said with the edges
@@ -1716,41 +1646,30 @@ function penTolerance(box) {
 }
 
 const RM_DEFAULT_TOLERANCE_PX = 3;
-/** The tolerance in force: the pens' when the width is pen-exact
- *  (a tighter user field still wins), else the user's pixel field. */
+/** Apply the tighter of the user setting and any limit from the pens. */
 function effectiveTolerance(box) {
   const t = box.tolerance ?? RM_DEFAULT_TOLERANCE_PX;
   return penExact(box) ? Math.min(t, penTolerance(box)) : t;
 }
 
-// How much narrower (`under`) and wider (`over`) than the bar a name may
-// measure and still fit. `over` is the tolerance in force. `under` grows to
-// the redactor's padding when an edge is the detector's: with no reader pen
-// on that side the bar ends where the black box ends, and the box was drawn
-// with room to spare (4.4 px past BLEDSOE on the reference page). The
-// padding is the redaction tool's, a few pixels, so it is taken as a
-// fraction of the size with a cap. Without a refiner every edge is the
-// detector's.
+// `over` limits excess width. `under` allows for padding when an edge
+// comes from the detected rectangle. Scale that allowance with type
+// size and cap it. Without a refiner both edges come from the detector.
 const DETECTOR_PAD_EM = 0.4;
 const DETECTOR_PAD_MAX_PX = 10;
-// A side whose ink reaches the text column's edge (refineInfo.margin) runs to
-// the margin: the name may end anywhere before it, so no narrower name is too
-// narrow (the padding cap used to apply, against the chip's own tooltip).
-// Two things are known better than that where a refiner is at work:
-// - A bar with a pen on one side and its black on the other is measured from
-//   that pen to the black's edge, and the black covers the text: a name may
-//   be wider than the bar only by what the detector's edge sits inside the
-//   box's (on 490 such bars with a known text, at most 0.53 px).
-// - How much room THIS redactor leaves: on the document's bars whose two edges
-//   are pens, the black's edges against them show it (over 2,700 such sides,
-//   0–3 px where a space stands beside the text, a quarter pixel where a mark
-//   touches it). With a few of them seen, the padding is theirs and a margin.
+// At a column margin the text can end anywhere before the edge, so
+// there is no minimum width. With one pen and one ink edge, allow
+// for detection error (at most 0.53 px on 490 known examples).
+//
+// Estimate padding from bars with two known pens in this document.
+// Across 2,700 sides it ranged from 0 to 3 px beside a space and was
+// about ¼ px beside touching punctuation. Add a margin to the estimate.
 const INK_OVER_PX = 2;
 const PAD_SEEN_MIN = 6;
 const PAD_SEEN_MARGIN_PX = 1.5;
-/** The widest padding seen on the document's pen-exact bars, px — null until
- *  PAD_SEEN_MIN sides say it. Only sides with a space: a mark that touches
- *  the name is where the redactor stopped. */
+/** Return null until PAD_SEEN_MIN sides qualify. Measure the largest
+ *  padding beside a space or at a left column edge. Use only bars with
+ *  exact anchors and known ink bounds. */
 function seenPadding() {
   const pads = [];
   for (const b of getRedactionBoxes()) {
@@ -1786,19 +1705,13 @@ const fitsRange = (r, measured, bar) => measured <= bar + r.over && measured >= 
 const VERDICT_RANK = { consistent: 0, 'no-evidence': 1, contradicted: 2 };
 const verdictOf = (box, name) => box.verdicts?.[name]?.verdict || null;
 
-// ── Two bars, one name ──────────────────────────────────────
-// A name can be redacted as two bars: its halves a space apart on one row
-// ("[Nadia] [Marcinkova]"), or split by a line break ("…, [Nadia]" ending
-// one row and "[Marcinkova], …" opening the next). A refiner's verdict on
-// each bar (box.refineInfo) tells the two cases apart without new geometry:
-// `blocked` says a sibling bar bounded the neighbour search on that side, and
-// no neighbour there means nothing but the sibling — the row case; the line
-// case is the last bar of a row (no word and no bar after it) followed by the
-// first bar of the next row (nothing before it). Either way the two bars are
-// read as ONE entry, each half within its own bar's fit range; the gap
-// between them is detector ink, not a measured pen, so the halves are never
-// summed across it. Pair readings sit beside the single readings, and
-// picking one pins both bars. Without a refiner no bar is ever linked.
+// Link bars only with refiner evidence. On one row, blocked with
+// no intervening neighbour indicates adjacent bars. Across a break,
+// pair the last bar of one row with the first of the next.
+//
+// Test each half of one entry separately. The gap measures the black
+// rectangles, so adding the two widths would be misleading. Offer pairs
+// alongside single readings. Pinning a pair labels both bars.
 const LINK_ROW_GAP_EM = 0.75;          // a same-row pair is at most this far apart
 const LINK_LINE_PITCH = [0.5, 1.8];    // the next row starts this many bar heights down
 
@@ -1849,14 +1762,9 @@ function linkFor(box, boxes = getRedactionBoxes()) {
   return null;
 }
 
-// The halves a format's variant writes on two bars: everything before and
-// after the space between the given names and the last name — `{First}
-// {LAST}` puts "Sarah" on the first bar and "KELLEN" on the second, `{LAST}
-// {First}` the other way round, `{Title} {First} {Last}` "Dr. Gregory" and
-// "Bledsoe", `{First} {M}. {Last}` "Jeffrey E." and "Epstein" (an initial's
-// full stop goes with it). A variant whose names are joined by anything else
-// has no halves: the comma of `{Last}, {First}` would stand on the page
-// between the bars, and a word between two bars keeps them apart.
+// Split only at a space between the surname and given names, in
+// either order. Keep a title or punctuated initial with the given names.
+// A comma in {Last}, {First} would be visible between the bars.
 const NAME_HALF_GIVEN = new Set(['first', 'firstInitial', 'middle', 'middleInitial', 'nickname']);
 const _nameHalves = new WeakMap();
 function nameVariantHalves(p) {
@@ -1877,11 +1785,9 @@ function nameVariantHalves(p) {
   return halves;
 }
 
-// Every entry as the two halves the bars could show: under the formats on
-// either bar, every spelling either bar asks for, each half through its own
-// bar's letter filter — and only an entry both bars' gender filters let
-// through, as it is one person. A typed name splits at its last space; an
-// entry written as it stands (an address) has no halves.
+// Try formats and spellings from either bar. Each half must pass its
+// own letter filter. Both gender filters apply to the same person.
+// Split typed names at the last space. Plain strings cannot split.
 const _pairPersons = new WeakMap();
 function pairPersons(A, B) {
   const key = `${B.id}|${barNames(A).key}|${barNames(B).key}`;
@@ -1965,15 +1871,13 @@ function entryVerdict(box, e) {
   return 'no-evidence';
 }
 
-/** Readings that fit the bar, best first: by page verdict when a hypothesis
- *  tester scored them, then a pair before a single name, then a fit before a
- *  near miss, then closeness. In Times many names share a width to the font
- *  unit ("SARAH KELLEN" 15416/2048 em, "JUSTIN NELSON" 15417), so this is a
- *  list, not a winner. Returns { entries, matches, near, tol, loose, link }:
+/** Rank readings by pixel verdict. Within each rank, prefer the user's
+ *  own names on unread pages, then pairs, fits and smaller offsets.
+ *  Keep all readings because names can differ by just one font unit.
+ *  Return `{ entries, matches, near, tol, loose, link }`.
  *  `entries` are the readings ({ key, kind: 'single' | 'pair', name, full,
- *  diff, … }), `matches` the names they show on this bar. When nothing fits
- *  the pen-exact width, the nearest single names within the user's pixel
- *  tolerance are returned with loose = true — as near misses, never fits. */
+ *  diff, … }), `matches` the names they show on this bar. `loose` marks
+ *  a list containing only fallback suggestions. */
 function getBoxMatchInfo(box) {
   const widths = box.widths || {};
   const width = rmBarWidth(box), d = c => widths[c] - width;
@@ -1985,16 +1889,16 @@ function getBoxMatchInfo(box) {
   const fitsTwin = c => twin?.widths?.[c] == null || fitsRange(there, twin.widths[c], rmBarWidth(twin));
   const fitsHere = c => fitsRange(range, widths[c], width) && fitsTwin(c);
   const fits = [...measured.filter(fitsHere).map(c => entry(c, false)), ...pairReadings(box, link)];
-  // Names the pen lattice excludes but the pixel tolerance admits. With a
-  // hypothesis tester they are scored too, and one the page could not
-  // contradict joins the list — width ranks, the page decides (a bar's pens
-  // can slip a lattice step, or a width be off by a shaping choice: while
-  // HarfBuzz still formed the tt ligature, RICHARD BARNETT measured 0.51 px
-  // short of its bar and only this kept it in view). Without a tester they
-  // are the loose fallback when nothing fits. Not where each name was laid
-  // into the bar's line: there is no such slip left to make up for (of 1,643
-  // hidden texts on such bars two missed, neither vouched for by the page), and
-  // names 1.3 px off got in.
+  // A near miss fails the fit test but passes the wider range allowed
+  // by the user's tolerance. Rounding or shaping can explain the gap.
+  // Add it to the fits only for a `consistent` pixel verdict. A verdict
+  // of `no-evidence` gives no support.
+  //
+  // With whole-line layout and exact pens (`laidIn(box)`), never add
+  // near misses to the fits. That admitted names 1.3 px off. Neither
+  // of the two misses in 1,643 trials had pixel support.
+  // If nothing fits, return any near misses with `loose = true`. This
+  // fallback applies with or without whole-line layout or a tester.
   const tolerance = box.tolerance ?? RM_DEFAULT_TOLERANCE_PX;
   const field = { over: tolerance, under: Math.max(tolerance, range.under) };
   const near = range.over < field.over
@@ -2023,24 +1927,16 @@ function getBoxMatches(box) {
   return getBoxMatchInfo(box).matches;
 }
 
-// ── Page-pixel verdicts (optional seam) ─────────────────────
-// A hypothesis tester may define window.ocrTestHypothesis(box, name) →
-// { verdict: 'consistent' | 'contradicted' | 'no-evidence', open, edge,
-//   unexplained, … } | null   (ocr_tool over tol0's engine/hypothesis.js —
-// guide/plugins/redaction-refiner/pixel-evidence-plan.md). It draws the name
-// where the refiner put the bar and lets the page bytes outside the bar's
-// body contradict it. Every name a reading shows on this bar is tested — a
-// pair's half on its own bar, so the halves are judged independently and
-// never summed across the gap. Verdicts live on box.verdicts and are made
-// again with the widths; without a provider nothing runs.
-// Only the newest scoring of a bar writes its verdicts: an older one that
-// finishes later (the bar moved and was measured again meanwhile) used to
-// leave the old geometry's verdicts on it. `keep`: the bar is where it was —
-// only the names not judged yet are tested (a wider tolerance let them in, or
-// they were left for later).
-// Later: where each name was laid into the bar's line, a near miss can change
-// nothing the bar shows (getBoxMatchInfo). There are several times as many of
-// them as of fits, so every bar gets its answer first; `keep` then judges them.
+// Optional ocrTestHypothesis(box, name) returns null or a verdict
+// (consistent, contradicted or no-evidence) with pixel counts. It tests
+// the visible pixels outside the bar body. Test each half of a pair
+// on its own bar. See the refiner's pixel-evidence-plan.md.
+//
+// Only the latest measurement may update box.verdicts. A slower request
+// may refer to an earlier position. With unchanged geometry, keep reuses
+// existing verdicts and checks new candidates. Defer near misses for
+// whole-line layout until every bar has a result. Those checks cannot
+// change the displayed choice (getBoxMatchInfo).
 const laidIn = box => !!box.widthRule && penExact(box);
 const RM_BREATHE_MS = 12;                               // the page stays usable: no longer than this at a stretch
 async function scoreMatches(box, { keep = false } = {}) {
@@ -2797,16 +2693,13 @@ async function rmRenderTry() {
     <span class="rm-try-hint">· Enter adds it</span>`;
 }
 
-// ── The panel: the ℹ card ───────────────────────────────────
-// The ℹ behind a fitting name opens a card with everything about it: how it
-// fits (rmInfoFitHtml — the row has no tooltip), then who it is: every entry that
-// writes the name (a pair's one), as its list records it — the full name,
-// other spellings, a gender, e-mail addresses, a note, the address-book page,
-// the Wikipedia section. Hovering the ℹ shows it, and it stays while the
-// pointer is on it, so its links can be followed; a click (a tap, Enter)
-// pins it until Escape or a click elsewhere, and from the keyboard the focus
-// goes into it. It hangs in the panel (#rm-info-card, outside the scrolling
-// body), under the ℹ or, with more room there, above it.
+// Hover over ℹ to see the fit and up to three source entries. A pair
+// shares one entry. Keep the card open as the pointer moves to a link.
+// Click, tap or press Enter to pin it. Escape or an outside click
+// closes it. Move focus inside only for keyboard activation.
+//
+// Position #rm-info-card outside the scrolling area, above or below
+// the button depending on available space.
 
 const RM_INFO_ENTRIES = 3;
 const RM_INFO_OPEN_MS = 120;    // a pointer passing over an ℹ does not open it
@@ -2938,13 +2831,9 @@ function rmInfoPointer(e) {
   }
 }
 
-// ── The panel: format ───────────────────────────────────────
-// A format opens in the pill editor: its tree as pills on a track — a part
-// (its choices, its case, a full stop after it), the text between parts, a
-// dashed group around what is optional — the selected pill's controls, a
-// palette that adds parts, and the names the format makes. A pill is clicked
-// to change it and dragged to move it; *Type a pattern* is the same format
-// as text, and either follows the other.
+// Keep the pill editor and typed pattern in sync. Pills represent
+// parts, separators and optional groups. Click to edit or drag to move.
+// The preview shows names generated by the current pattern.
 
 // A format's examples: the first person of the enabled lists each variant
 // can write, the richest variant first — the same people every time, so
@@ -3465,11 +3354,9 @@ function rmRenderNames() {
 
 // ── The panel: wiring ───────────────────────────────────────
 
-// The right side is shared with the host's other side panels (Recto's Text
-// panel, another plugin's), one at a time: a panel shown says so on the bus
-// ('sidepanel:shown', { id }) and every other one hides — so this panel's tool
-// switches to it from whichever panel was showing, and that panel's tool back.
-// Whether it is shown is kept in this browser; the first time, it is.
+// Only one side panel can be visible. Announce this one with
+// sidepanel:shown and hide it when another opens. Remember visibility
+// in this browser. Show the panel on first use.
 const RM_PANEL_KEY = 'recto.nameMatching.open';
 function rmSetPanelOpen(open, { announce = true } = {}) {
   const panel = els.namesPanel;
@@ -3484,14 +3371,10 @@ window.PDFHooks?.on('sidepanel:shown', ({ id } = {}) => {
   const panel = els.namesPanel;
   if (panel && id !== panel.id && !panel.classList.contains('hidden')) rmSetPanelOpen(false, { announce: false });
 });
-// A bar pressed on the page brings its names up: the panel is shown, from
-// whichever panel was showing, and a bar partly out of view comes into it. On
-// release, not on the press: either one moves the page, and the bar would be
-// dragged along under the pointer (a click on a bar half out of view took it,
-// and the whole line it stands on, 190 px down the page). A bar that was dragged
-// stays as it was put: the page does not go after it. A bar chosen in another
-// panel's list leaves that panel where it is, and with a tool in hand a press on
-// the page is the tool's.
+// Wait for pointer release before showing the panel or scrolling a
+// clicked bar into view. Moving the page during a press can drag
+// the bar and its line. Do not scroll after a drag, switch panels
+// for a selection from another list, or intercept an active tool.
 let rmHeld = null, rmResizing = null;   // rmHeld: the bar under a pressed button — { id, at: where it stood, opens, show }
 document.addEventListener('mousedown', e => {
   const id = e.target.closest?.('svg.text-layer .utb-group')?.dataset.id, box = id ? utbState.getBox(id) : null;

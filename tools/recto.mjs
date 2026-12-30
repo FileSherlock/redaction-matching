@@ -1,10 +1,5 @@
-// recto.mjs — where the host is, and what this repository owns of it.
-//
-// The plugin runs only inside Recto, so every tool here works against a Recto
-// checkout: ../Recto beside this repository (where tol0 expects it too), or
-// the one RECTO=<path> or --recto <path> names. The three folders this
-// repository owns sit at the same paths in both repositories, which is what
-// lets the sync copy them verbatim and the suites run unchanged in either.
+// Resolve the host from --recto, then RECTO, then ../Recto. The three
+// shared folders use identical paths so tests can run in either checkout.
 
 import fs from 'node:fs';
 import path from 'node:path';

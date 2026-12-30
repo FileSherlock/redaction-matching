@@ -1,11 +1,6 @@
-// build.mjs — Recto's build (<Recto>/tools/build.mjs) with this repository's
-// plugin folder in place of Recto's copy: the page Recto would serve once the
-// working copy here is synced in. Never writes into Recto.
-//
-// The plugin's suites import this file by the path they have in Recto
-// (tests/plugins/redaction_matching/page.test.mjs → ../../../tools/build.mjs),
-// so they run unchanged in both repositories. WEB points to the host's
-// shaper, fonts and vendor files. Tests find plugin files relative to themselves.
+// Build Recto in memory with the local plugin. Keep this import path
+// so tests work in both repositories. WEB points to Recto's fonts,
+// shaper and vendor files. Resolve plugin files relative to the tests.
 
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';

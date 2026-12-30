@@ -1,60 +1,57 @@
 # redaction-matching
 
-Recto's `redaction_matching` plugin — candidate names matched against redaction bars by their
-measured width, in the bar's own face — developed on its own.
+This plugin compares candidate names with the width of a redaction in
+[Recto](https://github.com/FileSherlock/Recto). Open **Name matching**
+and select a bar to see which entries fit. A fit depends on the font,
+spacing, available evidence and names in the list. It cannot establish
+who appears under a bar.
 
-[Recto](https://github.com/FileSherlock/Recto) runs the plugin; this repository is where it is
-written. Recto holds verbatim copies of the three folders below and never edits them: the
-arrangement tol0's engine has, and for the same reason — Recto runs what was tested here. A
-workspace this small is also a cheap one to hand an AI.
+See the [plugin guide](guide/plugins/redaction-matching/README.md)
+for formats, filters, measurements and paired bars.
 
-## Layout
+## Run the local plugin
 
-The folders sit at the same paths as in Recto, so the suites and the docs work unchanged in
-both repositories and the sync is a plain copy.
-
-```
-web/plugins/redaction_matching/     the plugin: plugin.json, api.js, styles.css, its two HTML
-                                    fragments, the name lists (names.json,
-                                    contacts-businesses.json)
-tests/plugins/redaction_matching/   its suites (node:test)
-guide/plugins/redaction-matching/   its docs — what fits a bar and why: start there
-tools/                              the host and the sync
-```
-
-## Run
-
-Needs Node 22 and a Recto checkout beside this one (`../Recto`; or `RECTO=<path>`, or
-`--recto <path>` on any tool). There is nothing to install.
+Use Node 22 and a Recto checkout at `../Recto`. For another location,
+set `RECTO` or pass `--recto <path>` to the tools. No install step is needed.
 
 ```bash
-npm run serve             # Recto with this plugin → http://localhost:5051
-npm test                  # the plugin's suites, against this working copy
-npm run smoke             # Recto's browser smoke test with this plugin (Chrome + ../tol0's puppeteer-core)
-npm run sync:recto:check  # what differs from Recto's copy; writes nothing, exit 1 if anything does
-npm run sync:recto        # copy the three folders into Recto
+npm test
+npm run serve
 ```
 
-`npm run serve` is Recto's own dev server and build (`tools/serve.mjs --plugin`) with this
-repository's plugin folder in place of Recto's copy. The page, the toolbar, the viewer and
-every other plugin are Recto's, so it looks exactly as it will once synced — and nothing is
-written into Recto. Edit here, reload there.
+Open <http://localhost:5051>. Recto's development server loads this
+plugin in place of its copy without writing to Recto. Edit here and
+reload the page. To check the UI in Chrome, run `npm run smoke`.
+The browser test also needs `puppeteer-core` from `../tol0`.
 
-## The cycle
+## Update Recto's copies
 
-1. Edit here; `npm test`; look at it with `npm run serve` (and `npm run smoke` when the
-   change touches the page).
-2. Commit here.
-3. `npm run sync:recto`, then in Recto `node --test "tests/**/*.test.mjs"` and commit there.
-   The sync prints which commit of this repository Recto now holds.
+Edit the following folders **in this repository**. Their paths are the
+same in Recto.
 
-The sync will not overwrite a copy that was changed in Recto rather than synced from here — a
-version this repository never had, and not the one this checkout synced last. It names the
-files, shows how to compare them, and stops without writing anything; `--force` overwrites.
+| Folder | Contents |
+|---|---|
+| `web/plugins/redaction_matching/` | Manifest, script, styles, HTML fragments and name lists |
+| `tests/plugins/redaction_matching/` | Node tests and browser checks |
+| `guide/plugins/redaction-matching/` | Plugin guide |
 
-A change that needs Recto itself to change — a new seam in `text_tool`, a new event — is made
-in Recto, generically: Recto's core and baseline plugins never name this plugin.
+The local tools in `tools/` stay here.
+
+1. Test the change here and commit it when ready.
+2. Run `npm run sync:recto:check`. This writes nothing and exits with
+   status 1 if any files differ.
+3. When ready to replace the copies, run `npm run sync:recto`. This also
+   removes files that exist only in the three destination folders.
+4. In Recto, run `node --test "tests/**/*.test.mjs"` before committing.
+   The sync output identifies the source revision.
+
+If the sync detects an unfamiliar version in Recto, it stops before
+writing. Compare the files and bring any changes you need here first.
+`--force` discards those local changes.
+
+Make shared API or event changes in Recto. Its core and baseline plugins
+must work without this plugin and must never refer to it by name.
 
 ## Licence
 
-GNU AGPL v3, as Recto — see [LICENSE](LICENSE).
+[GNU AGPL v3](LICENSE), as in Recto.

@@ -1,12 +1,6 @@
-// matching.test.mjs — the matcher under Node with the viewer's globals
-// stubbed: which names fit a bar (pixel tolerance vs the pen-exact lattice a
-// refiner can vouch for), the loose fallback, how page-pixel verdicts from an
-// optional hypothesis tester rank the list, two bars read as one name, the
-// formats (their parts, optional groups and choices, and what the pill
-// editor does to them), the lists and filters the names come from, and what
-// the ℹ card says of the entries behind a name. Run directly
-// (`node tests/plugins/redaction_matching/matching.test.mjs`) or with the
-// whole suite (`node --test "tests/**/*.test.mjs"`).
+// Run api.js under Node with viewer stubs. Check width limits, fallback
+// matches, pixel ranking, pairs, formats, filters, lists and the info card.
+// Run node tests/plugins/redaction_matching/matching.test.mjs.
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';

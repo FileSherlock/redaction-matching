@@ -1,16 +1,11 @@
-# CLAUDE.md
+# Working on redaction-matching
 
-## What this is
+Edit the plugin, tests and guide here. Recto runs copies. Do not edit
+those copies. Sync and commit only when asked.
 
-Recto's `redaction_matching` plugin, developed on its own. It matches candidate names against
-redaction bars by **measured width in the bar's own face**, labels each bar with the best
-reading, and owns the *Name matching* right panel. Recto (the in-browser PDF editor at `../Recto`)
-holds verbatim copies of this repository's three folders and never edits them — this
-repository is the only place the plugin changes. The plugin runs only inside Recto, so every
-tool here runs against the checkout at `../Recto` (or `RECTO=<path>`).
-
-**The design doc is `guide/plugins/redaction-matching/README.md`** — read it before changing
-what fits a bar, how readings rank, or the two-bar pairing.
+Read the [design guide](guide/plugins/redaction-matching/README.md)
+before changing how the plugin measures names, ranks candidates or pairs
+bars. Run the tools against `../Recto` or set `RECTO` to its location.
 
 ## Commands
 
@@ -27,21 +22,26 @@ node tests/plugins/redaction_matching/matching.test.mjs   # the matcher suite al
 `npm run serve` is Recto's own server and build with this folder overlaid on Recto's copy
 (`../Recto/tools/serve.mjs --plugin`): the page is exactly Recto's. Edit, reload.
 
-## Layout — the same paths as in Recto
+## Files shared with Recto
 
-- `web/plugins/redaction_matching/` — the plugin. `plugin.json` (order 40; `api.js` is a
-  `scripts_before_viewer` entry), `api.js` (all the logic, one classic script — Recto's
-  page test holds the script list to its recording, so no second script),
-  `styles.css` (scoped to the panel), `toolbar_button.html` (`#toggle-tools`),
-  `sidebar_tools.html` (`#tools-sidebar`, the *Name matching* panel: the selected bar's
-  fits, each with an ℹ whose card (`#rm-info-card`) says who the name is, the name field,
-  and collapsed Format (the pill editor) / Filter / Names sections — api.js fills them),
-  and the name lists, declared in `api.js`'s `NAME_LISTS`: `names.json` (People, ~430 KB
-  of `{ first: [...], middle, last: [...], prefix, nickname, suffix, gender, email: [...],
-  links: { "adress-book": "p64", wiki } }`, the fields null or empty where the list does
-  not say; `adress-book` is spelled so) and `contacts-businesses.json` (Businesses,
-  `last`-only entries with a `note` and `links`; off by default). Grep them, never read
-  them whole.
+### Plugin files in `web/plugins/redaction_matching/`
+
+| File | Purpose |
+|---|---|
+| `plugin.json` | Sets order 40 and loads `api.js` before the viewer. |
+| `api.js` | Keep the logic in one classic script. Recto's `tests/index-page.test.mjs` checks the order of recorded scripts. It ignores new scripts. |
+| `styles.css` | Styles the panel. |
+| `toolbar_button.html` | Defines the toggle `#toggle-tools`. |
+| `sidebar_tools.html` | Defines `#tools-sidebar`. The script fills the list of fits, the ℹ card (`#rm-info-card`), name input and Format, Filter and Names sections. |
+
+`NAME_LISTS` in `api.js` declares `names.json` (People) and
+`contacts-businesses.json` (Businesses, initially off). People may have
+several first or last names, a middle name, prefix, nickname, suffix,
+gender, emails and links. Preserve the key `adress-book`. Businesses
+use `last`, `note` and `links`. Search the lists with `grep`.
+
+### Tests, guide and local tools
+
 - `tests/plugins/redaction_matching/` — `matching.test.mjs` runs `api.js` under Node with the
   host's globals stubbed. `page.test.mjs` checks the generated page and local script.
   `widths.test.mjs` compares the advance table with HarfBuzz for the local lists in every
@@ -49,12 +49,12 @@ node tests/plugins/redaction_matching/matching.test.mjs   # the matcher suite al
   `tools/build.mjs` overlays this plugin and exports Recto's `WEB` for
   the shaper, HarfBuzz and fonts. Recto's browser harness loads `smoke.mjs` from this
   checkout when it serves the overlay.
-- `guide/plugins/redaction-matching/README.md` — the design doc. Its links to `../README.md`
-  and `../redaction-refiner/…` resolve in Recto (`../Recto/guide/plugins/`).
+- The [design guide](guide/plugins/redaction-matching/README.md) links to
+  the pixel evidence plan. That link resolves in Recto’s `guide/plugins/`.
 - `tools/` — `recto.mjs` (where Recto is), `build.mjs`, `serve.mjs`, `smoke.mjs`,
   `sync-recto.mjs`. Not synced.
 
-## How it sits in Recto — read this instead of Recto
+## Interfaces with Recto
 
 Script order in the page: core (`hooks.js` → `geometry.js` → `state.js` → `doc-service.js`) →
 `scripts_before_viewer` (`webgl_mask`'s, then this `api.js`) → `pdf-viewer.js` →
@@ -103,7 +103,9 @@ advance), `widthError`, `shapedFace` and `unshaped`. Also writes `verdicts`, `ma
 `nameSettings`, `candidates`, `text` / `labelText`, `labelColor`, `labelAlign`, `spaceWidth` /
 `defaultSpaceWidth` / `nativeSpaceWidth`.
 
-**Optional providers**, each absent → that feature no-ops:
+### Optional providers
+
+Guard each call. If a provider is missing, skip its feature.
 - `vector_redactions/vector-redactions.js` supplies `pdfMeasureWidths(box, strings)` →
   `{ widths, face, lacking }` or null. When the PDF supplies widths, the matcher uses
   those alone and skips names with characters missing from its font.
@@ -128,8 +130,7 @@ Recto in the same piece of work:
 - `calculateAllWidths()` ← `embedded_text_viewer/etv-fetch.js`, `ocr_tool/ocr-tool.js`,
   `redaction_refiner`.
 
-When a seam's behaviour matters, read just that function in Recto (`grep -n` for it), not
-the file.
+Use `grep -n` in Recto to check the relevant function before relying on its behaviour.
 
 ## Rules
 

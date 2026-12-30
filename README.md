@@ -20,34 +20,19 @@ npm run serve
 ```
 
 Open <http://localhost:5051>. Recto's development server loads this
-plugin in place of its copy without writing to Recto. Edit here and
+plugin in place of its own without writing to Recto. Edit here and
 reload the page. To check the UI in Chrome, run `npm run smoke`.
 The browser test also needs `puppeteer-core` from `../tol0`.
 
-## Update Recto's copies
+## Its relation to Recto
 
-Edit the following folders **in this repository**. Their paths are the
-same in Recto.
+Since 28 December 2026 Recto uses the matcher of `redaction-matching-rust`.
+This repository is the JavaScript original that the Rust version is compared
+with (`npm run parity` there). Change a rule in both.
 
-| Folder | Contents |
-|---|---|
-| `web/plugins/redaction_matching/` | Manifest, script, styles, HTML fragments and name lists |
-| `tests/plugins/redaction_matching/` | Node tests and browser checks |
-| `guide/plugins/redaction-matching/` | Plugin guide |
-
-The local tools in `tools/` stay here.
-
-1. Test the change here and commit it when ready.
-2. Run `npm run sync:recto:check`. This writes nothing and exits with
-   status 1 if any files differ.
-3. When ready to replace the copies, run `npm run sync:recto`. This also
-   removes files that exist only in the three destination folders.
-4. In Recto, run `node --test "tests/**/*.test.mjs"` before committing.
-   The sync output identifies the source revision.
-
-If the sync detects an unfamiliar version in Recto, it stops before
-writing. Compare the files and bring any changes you need here first.
-`--force` discards those local changes.
+Do not run `npm run sync:recto` here: it would replace the Rust version in
+Recto. The command notices files it does not know and stops. Do not override
+that with `--force`.
 
 Make shared API or event changes in Recto. Its core and baseline plugins
 must work without this plugin and must never refer to it by name.

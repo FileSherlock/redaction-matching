@@ -294,11 +294,10 @@ deleting a partner releases the pair. Undo can restore it.
 
 ## Where it is developed
 
-Edit `web/plugins/redaction_matching/`, `tests/plugins/redaction_matching/`
-and `guide/plugins/redaction-matching/` in the separate `redaction-matching`
-repository. Recto holds copies at the same paths. Run `npm run serve`,
-`npm test` and `npm run smoke` there to test the local plugin in Recto.
-`npm run sync:recto` updates the copies and checks for edits in Recto first.
+This guide belongs to the JavaScript version in the `redaction-matching`
+repository. Recto uses the Rust version from `redaction-matching-rust`, which
+has a guide of its own. Run `npm run serve`, `npm test` and `npm run smoke`
+here to try the JavaScript version in Recto.
 
 ### Add a list
 

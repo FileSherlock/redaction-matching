@@ -1,7 +1,10 @@
 # Working on redaction-matching
 
-Edit the plugin, tests and guide here. Recto runs copies. Do not edit
-those copies. Sync and commit only when asked.
+Since 28 December 2026 Recto uses the matcher of `redaction-matching-rust`.
+This repository is the JavaScript original that the Rust version is compared
+with (`npm run parity` there). 
+Change a rule in both repositories. Commit only when asked, and do not sync
+this version into Recto.
 
 Read the [design guide](guide/plugins/redaction-matching/README.md)
 before changing how the plugin measures names, ranks candidates or pairs
@@ -15,7 +18,7 @@ npm run serve             # Recto with this plugin → http://localhost:5051 (.c
 npm run smoke             # Recto's headless Chrome run with this plugin and its local smoke steps
 npm run smoke -- --only startup  # bar selection, near-miss pins and pill editing
 npm run sync:recto:check  # what differs from Recto's copy; exit 1 if anything does
-npm run sync:recto        # copy the three folders into ../Recto — only when asked
+npm run sync:recto        # not for daily use: it would replace the Rust version in ../Recto
 node tests/plugins/redaction_matching/matching.test.mjs   # the matcher suite alone
 ```
 
@@ -134,8 +137,8 @@ Use `grep -n` in Recto to check the relevant function before relying on its beha
 
 ## Rules
 
-- Change the plugin here only; Recto's copies are synced, never edited there. Sync and
-  commit only when asked; the sync refuses to overwrite a copy changed in Recto.
+- Recto takes its copy from `redaction-matching-rust`. Do not sync this version into Recto, and do
+  not edit Recto's copy. The sync here refuses to overwrite the Rust version; keep it that way.
 - `api.js` has no IIFE: its top-level `function`s are globals, some of them seams (above).
 - Reach the host only behind guards (`typeof fn === 'function'`, `typeof Shaping !==
   'undefined'`, `?.` on DOM lookups): the page must work whatever else is installed.

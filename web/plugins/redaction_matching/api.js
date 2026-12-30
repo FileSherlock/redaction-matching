@@ -25,7 +25,8 @@ const YOUR_NAMES = 'yours';
 // Format tokens control spelling and case. {Last} keeps the original,
 // {LAST} uses capitals and {F} gives the first initial. Skip a missing
 // first or last name with its separator. Never emit a lone initial for
-// a single name. Other missing required parts suppress the variant.
+// a single name. Any other part
+// that the entry lacks suppresses the variant.
 //
 // Expand [ … ] with and without its contents. Try each alternative
 // in {First|F.}. A backslash escapes the next character. Combine the

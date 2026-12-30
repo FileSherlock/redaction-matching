@@ -1,6 +1,7 @@
 // Run Recto's browser tests with this plugin and its local smoke steps.
-// Chrome and puppeteer-core from ../tol0 are required. The harness checks
-// file selection, toolbar toggles, failed requests and browser errors.
+// Chrome and puppeteer-core from ../tol0 are required. The harness
+// uploads every golden document or the one named by --only and clicks every toolbar
+// toggle. Any console error, page error or failed request fails the run.
 //
 // node tools/smoke.mjs [--only <golden name>] [--chrome <exe>] [--recto <path>]
 

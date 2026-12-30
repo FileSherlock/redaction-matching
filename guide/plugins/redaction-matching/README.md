@@ -113,8 +113,8 @@ skips variants that would duplicate a middle name already in a spelling.
 | `{LAST}, {First}` | Uppercase surname first. A business supplies only the surname field. |
 
 Type separators literally. Escape special characters with a backslash
-(`\[`, `\{`, `\|`, `\\`). Split patterns exceeding 32 variants because
-each variant generates more measurements. Combine multiple formats.
+(`\[`, `\{`, `\|`, `\\`). A pattern with more than 32 variants is refused.
+Split it into several formats. Combine multiple formats.
 Text panel **Letter case** applies last. **As typed** leaves the
 format in control. Merge identical final readings while keeping all
 sources. Pairs merge only when both halves match.
@@ -123,8 +123,8 @@ sources. Pairs merge only when both halves match.
 
 Click a pill to change its part, case or punctuation. Blue means name,
 violet title, green address and grey literal text. `␣` marks spaces.
-Use **+ or another part** for alternatives. **?** changes whether the
-dashed group is optional. The palette inserts parts in their usual
+Use **+ or another part** for alternatives. Tick **Optional** to put a dashed
+frame around a pill. **?** makes the framed part required again. The palette inserts parts in their usual
 positions and makes uncommon parts optional beside other parts.
 
 Use arrows or drag to a caret. Drop on a part to swap while leaving
@@ -211,11 +211,11 @@ subtracting first can round a boundary out of range.
 
 | Evidence | Limit |
 |---|---|
-| Exact unchanged OCR anchors | 0.3 px for quarter-pixel rounding. With solved uncertainty and a page face use `slack + 0.05` up to 0.3 px. |
+| Exact unchanged OCR anchors | 0.3 px for quarter-pixel rounding. With solved uncertainty and a page face use `slack + 0.05` up to 0.3 px. With `widthRule` and a page face but no `slack`, use 0.05 px. |
 | Likely (two OCR anchors, at least one estimated) | Use **Width tolerance**. If `widthRule` fixes both ends of the unchanged bar, the grade becomes Exact and the pen limit applies. |
 | PDF | Use the positive tolerance measured from visible words. |
 | Loose printer spacing without line layout | 0.5 px. |
-| Word grid | Use `widthHow.lineLimit` as supplied, typically 0.135 px at 96 dpi (0.10125 pt). For `loose` (under 60% of clear lines fit), it is already doubled. Add no padding. |
+| Word grid | Use `widthHow.lineLimit` as supplied, typically 0.135 px at 96 dpi (0.10125 pt). With `widthHow.loose` (under 60% of clear lines fit), it is already doubled. Add no padding. |
 | One anchor and one detected edge | At most 2 px wider, including at a margin. |
 
 When `widthRule` is set, the reader returns the bar width plus
@@ -317,7 +317,7 @@ Keep optional fields empty unless supported by the source.
 individual title, never a couple. Recognize `f`, `female`, `woman`,
 `m`, `male` and `man`. Record a middle initial from alternate spellings.
 Show incomplete addresses as cut off but exclude them from patterns
-because truncated widths mislead. Skip section headings in `note`.
+because truncated widths mislead. The matcher skips an entry whose `note` begins with `section heading`.
 
 Use the existing `adress-book` spelling for page references and
 `wiki` for section anchors (empty uses the first surname).
@@ -341,8 +341,8 @@ default readings. Without refinement use raster bounds.
 - Use `utbUndo.capture/commit` for settings or pins alone so undo
   retains newer geometry. Group typing per field, cycling and each
   bulk application. Keep separate measurement timers by bar and
-  defaults. Undo restores existing bars after Apply to all and leaves
-  future defaults intact. Lists, defaults and hidden names stay
+  defaults. Undo after Apply to all restores the existing bars but
+  keeps the new defaults for future bars. Lists, defaults and hidden names stay
   outside undo. Refresh on `utbUndo.onChange`.
 
 - Globals Recto calls by name: `createNewRedaction` (Add Box in `text_tool`),
